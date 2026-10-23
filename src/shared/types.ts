@@ -16,4 +16,7 @@ export interface GardenApi {
   listTree: () => Promise<TreeNode[]>
   readFile: (path: string) => Promise<string>
   writeFile: (path: string, content: string) => Promise<void>
+  // Creates a note (seed) or folder (plot) named `name` inside `folder` ('' is the
+  // garden root). Never overwrites. Resolves to the new item's path.
+  plant: (folder: string, kind: TreeNode['kind'], name: string) => Promise<string>
 }

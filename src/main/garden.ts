@@ -1,5 +1,5 @@
 import { app, dialog, ipcMain } from 'electron'
-import { readdir, readFile, stat, writeFile } from 'fs/promises'
+import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
 import type { TreeNode } from '../shared/types'
 
@@ -31,6 +31,39 @@ function resolveInGarden(relPath: string): string {
     throw new Error(`Path is outside the garden: ${relPath}`)
   }
   return full
+}
+
+// A name for a new seed or plot: one path segment that's valid on Windows and
+// not hidden (hidden names are left out of the garden).
+function checkName(name: string): string {
+  const clean = name.trim()
+  if (!clean) throw new Error('Give it a name first.')
+  if (/[\\/:*?"<>|]/.test(clean)) throw new Error('Names can’t contain \\ / : * ? " < > |')
+  if (clean.startsWith('.') || clean.endsWith('.')) {
+    throw new Error('Names can’t start or end with a dot.')
+  }
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean)) {
+    throw new Error('That name is reserved by Windows.')
+  }
+  return clean
+}
+
+async function plant(folder: string, kind: TreeNode['kind'], name: string): Promise<string> {
+  const clean = checkName(name)
+  const base = kind === 'note' ? clean.replace(/\.md$/i, '') : clean
+  const path = (folder ? folder + '/' : '') + (kind === 'note' ? `${base}.md` : base)
+  const full = resolveInGarden(path)
+  try {
+    // 'wx' and a non-recursive mkdir both fail if something is already there.
+    if (kind === 'note') await writeFile(full, `# ${base}\n`, { encoding: 'utf8', flag: 'wx' })
+    else await mkdir(full)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error('Something with that name is already planted here.', { cause: error })
+    }
+    throw error
+  }
+  return path
 }
 
 async function readTree(root: string, dir: string): Promise<TreeNode[]> {
@@ -84,5 +117,9 @@ export function registerGardenHandlers(): void {
 
   ipcMain.handle('garden:write', (_event, path: string, content: string) =>
     writeFile(resolveInGarden(path), content, 'utf8')
+  )
+
+  ipcMain.handle('garden:plant', (_event, folder: string, kind: TreeNode['kind'], name: string) =>
+    plant(folder, kind, name)
   )
 }

@@ -4,7 +4,12 @@ import FileTree from './components/FileTree'
 import GardenView from './components/GardenView'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
+import { retile } from './retile'
 import { zoomBetween } from './zoom'
+
+// Whether the sidebar is open is a viewing preference, not garden data,
+// so it lives in the app's own storage.
+const SIDEBAR_KEY = 'sidebar'
 
 interface OpenNote {
   path: string
@@ -30,6 +35,27 @@ function App(): React.JSX.Element {
   const [note, setNote] = useState<OpenNote | null>(null)
   // The plot shown when no note is open. '' is the whole garden.
   const [folder, setFolder] = useState('')
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => localStorage.getItem(SIDEBAR_KEY) !== 'closed'
+  )
+
+  const toggleSidebar = (): void => setSidebarOpen((open) => !open)
+
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? 'open' : 'closed')
+  }, [sidebarOpen])
+
+  // Ctrl+B, as in VS Code.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+        event.preventDefault()
+        toggleSidebar()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const showGarden = async (path: string): Promise<void> => {
     setRoot(path)
@@ -58,6 +84,14 @@ function App(): React.JSX.Element {
     })
   }, [])
 
+  // Plants into the plot being viewed. Resolves to the step that shows it, so the
+  // caller can tidy up (close its panel) before the garden re-tiles around it.
+  const plant = async (kind: TreeNode['kind'], name: string): Promise<() => void> => {
+    await window.api.plant(folder, kind, name)
+    const next = await window.api.listTree()
+    return () => retile(() => setTree(next))
+  }
+
   const selectNote = async (path: string): Promise<void> => {
     const content = await window.api.readFile(path)
     setNote({ path, content })
@@ -73,19 +107,28 @@ function App(): React.JSX.Element {
 
   return (
     <div className="layout">
-      <aside className="sidebar">
-        <div className="garden-header">
-          <button className="garden-name" onClick={() => goToFolder('')} title={root}>
-            {root.split(/[\\/]/).pop()}
-          </button>
-          <button className="garden-switch" onClick={openGarden} title="Open another garden">
-            ⇄
-          </button>
+      {/* inert while closed, so Tab can't reach the hidden buttons. */}
+      <aside className={sidebarOpen ? 'sidebar' : 'sidebar closed'} inert={!sidebarOpen}>
+        <div className="sidebar-inner">
+          <div className="garden-header">
+            <button className="garden-name" onClick={() => goToFolder('')} title={root}>
+              {root.split(/[\\/]/).pop()}
+            </button>
+            <button className="garden-switch" onClick={openGarden} title="Open another garden">
+              ⇄
+            </button>
+          </div>
+          <FileTree nodes={tree} selectedPath={note?.path ?? null} onSelect={selectNote} />
         </div>
-        <FileTree nodes={tree} selectedPath={note?.path ?? null} onSelect={selectNote} />
       </aside>
       <main className="content">
-        <NavBar path={note?.path ?? folder} onNavigate={goToFolder} />
+        <NavBar
+          path={note?.path ?? folder}
+          onNavigate={goToFolder}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={toggleSidebar}
+          onPlant={note ? undefined : plant}
+        />
         <div className="content-body">
           {note ? (
             <NoteEditor key={note.path} path={note.path} initialContent={note.content} />

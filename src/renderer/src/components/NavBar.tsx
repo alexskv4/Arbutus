@@ -1,15 +1,36 @@
+import type { TreeNode } from '../../../shared/types'
+import PlantButton from './PlantButton'
+
 interface NavBarProps {
   // The open note or plot, relative to the garden root. '' is the whole garden.
   path: string
   onNavigate: (folder: string) => void
+  sidebarOpen: boolean
+  onToggleSidebar: () => void
+  // Only offered in the garden view, where you can watch it grow.
+  onPlant?: (kind: TreeNode['kind'], name: string) => Promise<() => void>
 }
 
-function NavBar({ path, onNavigate }: NavBarProps): React.JSX.Element {
+function NavBar({
+  path,
+  onNavigate,
+  sidebarOpen,
+  onToggleSidebar,
+  onPlant
+}: NavBarProps): React.JSX.Element {
   const parts = path ? path.split('/') : []
   const parent = parts.slice(0, -1).join('/')
 
   return (
     <nav className="navbar">
+      <button
+        className="nav-button"
+        onClick={onToggleSidebar}
+        title={sidebarOpen ? 'Hide sidebar (Ctrl+B)' : 'Show sidebar (Ctrl+B)'}
+        aria-pressed={sidebarOpen}
+      >
+        ☰
+      </button>
       <button className="nav-button" onClick={() => onNavigate('')} title="Back to garden">
         ⌂
       </button>
@@ -38,6 +59,7 @@ function NavBar({ path, onNavigate }: NavBarProps): React.JSX.Element {
           )
         })}
       </ol>
+      {onPlant && <PlantButton onPlant={onPlant} />}
     </nav>
   )
 }

@@ -117,9 +117,18 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
     garden.style.setProperty('zoom', '1')
     packBeds(garden)
     fit()
-    const observer = new ResizeObserver(fit)
+    // Re-fit on the next frame: fitting can add or remove a scrollbar, which resizes
+    // the area again, and doing that inside the observer callback makes it complain.
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(fit)
+    })
     observer.observe(area)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
   }, [nodes])
 
   if (nodes.length === 0) {
