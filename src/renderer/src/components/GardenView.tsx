@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { TreeNode } from '../../../shared/types'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
@@ -85,6 +85,8 @@ interface GardenViewProps {
 // The home screen: every folder is a plot, every note a seed inside it.
 function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  // The seed whose name is showing, and the point just above it.
+  const [label, setLabel] = useState<{ name: string; x: number; y: number } | null>(null)
 
   // Scale the garden to fill the area: a few plots get big, a crowded garden shrinks
   // to fit. CSS zoom re-lays it out, so it stays crisp.
@@ -124,10 +126,38 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
     return <p className="hint">Nothing planted here yet.</p>
   }
 
+  // One handler for every seed: show its name on hover or keyboard focus.
+  const showLabel = (event: React.SyntheticEvent): void => {
+    const seed = (event.target as Element).closest<HTMLElement>('.seed')
+    if (!seed) return
+    const rect = seed.getBoundingClientRect()
+    setLabel({
+      name: seed.getAttribute('aria-label') ?? '',
+      x: rect.left + rect.width / 2,
+      y: rect.top
+    })
+  }
+  const hideLabel = (): void => setLabel(null)
+
   return (
-    <div className="garden" ref={ref}>
-      <Bed nodes={nodes} onOpen={onOpen} onOpenPlot={onOpenPlot} />
-    </div>
+    <>
+      <div
+        className="garden"
+        ref={ref}
+        onPointerOver={showLabel}
+        onPointerOut={hideLabel}
+        onFocus={showLabel}
+        onBlur={hideLabel}
+      >
+        <Bed nodes={nodes} onOpen={onOpen} onOpenPlot={onOpenPlot} />
+      </div>
+      {/* Outside the zoomed garden, so it's the same readable size at any zoom. */}
+      {label && (
+        <div className="seed-label" role="tooltip" style={{ left: label.x, top: label.y }}>
+          {label.name}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -180,7 +210,6 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
             key={note.path}
             className="seed"
             data-path={note.path}
-            title={name}
             aria-label={name}
             onClick={(event) => {
               event.stopPropagation()

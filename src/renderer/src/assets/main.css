@@ -24,6 +24,14 @@
   --seed-color: var(--ev-c-text-3);
   --seed-color-hover: var(--ev-c-text-1);
 
+  --seed-label-background: var(--ev-c-black-mute);
+  --seed-label-text: var(--ev-c-text-1);
+  --seed-label-border: var(--ev-c-gray-2);
+  --seed-label-radius: 4px;
+  --seed-label-padding: 3px 8px;
+  --seed-label-font-size: 12px;
+  --seed-label-offset: 8px;
+
   --nav-padding: 8px 16px;
   --nav-border: var(--color-background-mute);
   --nav-font-size: 14px;
@@ -298,6 +306,28 @@ button.crumb:hover {
   background: var(--seed-color-hover);
   transform: scale(1.4);
   outline: none;
+}
+
+/* A seed's name, centred just above it. Positioned by GardenView. */
+.seed-label {
+  position: fixed;
+  z-index: 10;
+  transform: translate(-50%, calc(-100% - var(--seed-label-offset)));
+  padding: var(--seed-label-padding);
+  border: 1px solid var(--seed-label-border);
+  border-radius: var(--seed-label-radius);
+  background: var(--seed-label-background);
+  color: var(--seed-label-text);
+  font-size: var(--seed-label-font-size);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: seed-label-in var(--hover-duration) ease-out;
+}
+
+@keyframes seed-label-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .hint {
