@@ -80,10 +80,13 @@ button {
   padding: 24px 32px;
 }
 
-.content pre {
-  white-space: pre-wrap;
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 14px;
+.content .cm-editor {
+  font-size: 15px;
+  background: transparent;
+}
+
+.content .cm-editor.cm-focused {
+  outline: none;
 }
 
 .hint {

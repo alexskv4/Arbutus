@@ -1,5 +1,5 @@
 import { dialog, ipcMain } from 'electron'
-import { readdir, readFile } from 'fs/promises'
+import { readdir, readFile, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
 import type { TreeNode } from '../shared/types'
 
@@ -57,4 +57,8 @@ export function registerGardenHandlers(): void {
   })
 
   ipcMain.handle('garden:read', (_event, path: string) => readFile(resolveInGarden(path), 'utf8'))
+
+  ipcMain.handle('garden:write', (_event, path: string, content: string) =>
+    writeFile(resolveInGarden(path), content, 'utf8')
+  )
 }

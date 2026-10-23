@@ -5,7 +5,8 @@ import type { GardenApi } from '../shared/types'
 const api: GardenApi = {
   openGarden: () => ipcRenderer.invoke('garden:open'),
   listTree: () => ipcRenderer.invoke('garden:tree'),
-  readFile: (path) => ipcRenderer.invoke('garden:read', path)
+  readFile: (path) => ipcRenderer.invoke('garden:read', path),
+  writeFile: (path, content) => ipcRenderer.invoke('garden:write', path, content)
 }
 
 if (process.contextIsolated) {

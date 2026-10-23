@@ -13,4 +13,5 @@ export interface GardenApi {
   openGarden: () => Promise<string | null>
   listTree: () => Promise<TreeNode[]>
   readFile: (path: string) => Promise<string>
+  writeFile: (path: string, content: string) => Promise<void>
 }
