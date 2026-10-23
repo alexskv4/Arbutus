@@ -148,11 +148,26 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 })
   // The selection box being dragged out, in viewport pixels.
   const [marquee, setMarquee] = useState<Box | null>(null)
-  // Space held down: dragging pans instead of selecting.
-  const [spaceHeld, setSpaceHeld] = useState(false)
+  // Empty space is being dragged to pan (shows the grabbing cursor).
+  const [panning, setPanning] = useState(false)
+  // Select mode (toolbar): dragging empty space draws a selection box and tapping
+  // cards adds or removes them. The touch-friendly way to do what Ctrl does.
+  const [selectMode, setSelectMode] = useState(false)
   const latest = useRef(nodes)
+  // Fingers on the board, in viewport pixels, and the pinch they started (if two).
+  const touches = useRef(new Map<number, Point>())
+  const pinch = useRef<{ distance: number; mid: Point; camera: Camera } | null>(null)
+  // Stops whatever one-pointer drag is running (when a second finger turns it into a pinch).
+  const cancelDrag = useRef<(() => void) | null>(null)
   // Earlier and undone versions of the cards, for Ctrl+Z / Ctrl+Y.
   const history = useRef<{ undo: CanvasNode[][]; redo: CanvasNode[][] }>({ undo: [], redo: [] })
+  // Whether there's anything to undo or redo, for the toolbar buttons.
+  const [canTravel, setCanTravel] = useState({ undo: false, redo: false })
+  const syncHistory = (): void =>
+    setCanTravel({
+      undo: history.current.undo.length > 0,
+      redo: history.current.redo.length > 0
+    })
   // A card just created by Text or Group: finishing its first edit belongs to
   // the same undo step as creating it.
   const fresh = useRef<string | null>(null)
@@ -173,6 +188,7 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
       history.current.undo.push(latest.current)
       if (history.current.undo.length > HISTORY_LIMIT) history.current.undo.shift()
       history.current.redo = []
+      syncHistory()
     }
     show(change(latest.current))
   }
@@ -184,6 +200,7 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
     if (!version) return
     history.current[to].push(latest.current)
     show(version)
+    syncHistory()
     setEditing(null)
     setSelected((ids) => ids.filter((id) => version.some((node) => node.id === id)))
   }
@@ -247,39 +264,123 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
 
   // Follows the pointer across the whole window until it's released, calling
   // `onMove` with how far it has travelled on screen.
+  // `onEnd` is told whether the drag was cut short by a pinch.
   const track = (
     event: React.PointerEvent,
     onMove: (dx: number, dy: number) => void,
-    onEnd?: () => void
+    onEnd?: (cancelled: boolean) => void
   ): void => {
-    const { clientX: x0, clientY: y0 } = event
-    const move = (pointer: PointerEvent): void => onMove(pointer.clientX - x0, pointer.clientY - y0)
-    const end = (): void => {
+    const { clientX: x0, clientY: y0, pointerId } = event
+    const move = (pointer: PointerEvent): void => {
+      if (pointer.pointerId === pointerId) onMove(pointer.clientX - x0, pointer.clientY - y0)
+    }
+    const finish = (cancelled: boolean): void => {
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
-      onEnd?.()
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      cancelDrag.current = null
+      onEnd?.(cancelled)
+    }
+    const up = (pointer: PointerEvent): void => {
+      if (pointer.pointerId === pointerId) finish(false)
     }
     window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    cancelDrag.current = () => finish(true)
   }
 
-  // On empty space: drag a box to select (Shift/Ctrl adds to the selection), or
-  // pan with the middle button or while holding Space.
+  // Two fingers pinch to zoom and drag to pan, wherever they land.
+  const pinchOf = (): { distance: number; mid: Point } => {
+    const [a, b] = [...touches.current.values()]
+    return {
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    }
+  }
+
+  const trackTouch = (event: React.PointerEvent): void => {
+    if (event.pointerType !== 'touch') return
+    const rect = viewport.current!.getBoundingClientRect()
+    touches.current.set(event.pointerId, {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top
+    })
+    if (touches.current.size === 2) {
+      cancelDrag.current?.()
+      setMarquee(null)
+      pinch.current = { ...pinchOf(), camera }
+    }
+  }
+
+  useEffect(() => {
+    const move = (event: PointerEvent): void => {
+      if (!touches.current.has(event.pointerId)) return
+      const rect = viewport.current!.getBoundingClientRect()
+      touches.current.set(event.pointerId, {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+      })
+      const start = pinch.current
+      if (!start || touches.current.size < 2) return
+      const now = pinchOf()
+      const zoom = clampZoom((start.camera.zoom * now.distance) / start.distance)
+      const scale = zoom / start.camera.zoom
+      // Keep the board point that was under the fingers under them as they move.
+      setCamera({
+        zoom,
+        x: now.mid.x - (start.mid.x - start.camera.x) * scale,
+        y: now.mid.y - (start.mid.y - start.camera.y) * scale
+      })
+    }
+    const lift = (event: PointerEvent): void => {
+      touches.current.delete(event.pointerId)
+      if (touches.current.size < 2) pinch.current = null
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', lift)
+    window.addEventListener('pointercancel', lift)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', lift)
+      window.removeEventListener('pointercancel', lift)
+    }
+  }, [])
+
+  const addsToSelection = (event: React.PointerEvent): boolean =>
+    selectMode || event.shiftKey || event.ctrlKey || event.metaKey
+
+  // On empty space: drag to pan (a click without moving clears the selection), or
+  // in select mode / with Ctrl or Shift, drag a box to add cards to the selection.
   // Any text being typed is finished by the blur that follows, not here: removing
   // the text box first would lose what was typed.
   const startOnEmpty = (event: React.PointerEvent): void => {
-    if (event.button === 1 || (event.button === 0 && spaceHeld)) {
-      event.preventDefault()
-      const start = camera
-      track(event, (dx, dy) => setCamera({ ...start, x: start.x + dx, y: start.y + dy }))
+    if (event.button !== 0 && event.button !== 1) return
+    if (touches.current.size > 1) return
+    if (event.button === 0 && addsToSelection(event)) {
+      startSelecting(event)
       return
     }
-    if (event.button !== 0) return
 
-    const base = event.shiftKey || event.ctrlKey || event.metaKey ? selected : []
-    setSelected(base)
+    event.preventDefault()
+    const start = camera
+    let moved = false
+    setPanning(true)
+    track(
+      event,
+      (dx, dy) => {
+        moved ||= Math.abs(dx) + Math.abs(dy) > 3
+        setCamera({ ...start, x: start.x + dx, y: start.y + dy })
+      },
+      (cancelled) => {
+        setPanning(false)
+        if (!moved && !cancelled) setSelected([])
+      }
+    )
+  }
+
+  const startSelecting = (event: React.PointerEvent): void => {
+    const base = selected
     const rect = viewport.current!.getBoundingClientRect()
     const x0 = event.clientX - rect.left
     const y0 = event.clientY - rect.top
@@ -314,12 +415,14 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
     )
   }
 
-  // Click a card to select it (Shift/Ctrl-click adds or removes it), then drag to
-  // move the whole selection; groups bring the cards inside them.
+  // Click a card to select it (in select mode, or with Shift/Ctrl, it's added or
+  // removed instead), then drag to move the whole selection; groups bring the
+  // cards inside them.
   const startMove = (event: React.PointerEvent, id: string): void => {
-    if (event.button !== 0 || spaceHeld) return
+    if (event.button !== 0) return
     event.stopPropagation()
-    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+    if (touches.current.size > 1) return
+    if (addsToSelection(event)) {
       setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
       return
     }
@@ -358,6 +461,7 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
   const startResize = (event: React.PointerEvent, id: string): void => {
     if (event.button !== 0) return
     event.stopPropagation()
+    if (touches.current.size > 1) return
     if (!selected.includes(id)) setSelected([id])
     const from = latest.current.find((node) => node.id === id)
     if (!from) return
@@ -422,7 +526,10 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
     if (node.type === 'text' && !value.trim()) {
       update((all) => all.filter((candidate) => candidate.id !== id), !isFresh)
       // A brand new card left empty: drop its creation step too, as if it never was.
-      if (isFresh) history.current.undo.pop()
+      if (isFresh) {
+        history.current.undo.pop()
+        syncHistory()
+      }
       setSelected([])
     } else if (node.type === 'text' && value !== node.text) {
       edit(id, { text: value }, !isFresh)
@@ -503,9 +610,6 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
       removeSelected()
     } else if (event.key === 'Escape') {
       setSelected([])
-    } else if (event.key === ' ') {
-      event.preventDefault()
-      setSpaceHeld(true)
     }
   }
 
@@ -515,7 +619,9 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
   return (
     <div
       ref={viewport}
-      className={spaceHeld ? 'board panning' : 'board'}
+      className={['board', panning && 'panning', selectMode && 'selecting']
+        .filter(Boolean)
+        .join(' ')}
       tabIndex={0}
       style={
         {
@@ -524,13 +630,12 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
           '--board-zoom': camera.zoom
         } as React.CSSProperties
       }
+      onPointerDownCapture={trackTouch}
       onPointerDown={startOnEmpty}
       onDoubleClick={(event) => {
         if (event.target === event.currentTarget) addText(toBoard(event.clientX, event.clientY))
       }}
       onKeyDown={onKeyDown}
-      onKeyUp={(event) => event.key === ' ' && setSpaceHeld(false)}
-      onBlur={() => setSpaceHeld(false)}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         const files = imagesIn(event.dataTransfer.files)
@@ -597,11 +702,44 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
           disabled={selected.length < 2}
           title={
             selected.length < 2
-              ? 'Select two or more cards to group them (drag a box, or Shift-click)'
+              ? 'Select two or more cards to group them (Select, or Ctrl-click / Ctrl-drag)'
               : 'Group the selected cards'
           }
         >
           Group
+        </button>
+        <button
+          className={selectMode ? 'nav-button wide active' : 'nav-button wide'}
+          onClick={() => setSelectMode(!selectMode)}
+          aria-pressed={selectMode}
+          title="Select mode: drag a box or tap cards to select several (Ctrl does this too)"
+        >
+          Select
+        </button>
+        <button
+          className="nav-button wide"
+          onClick={removeSelected}
+          disabled={selected.length === 0}
+          title="Delete the selected cards (Delete)"
+        >
+          Delete
+        </button>
+        <span className="board-toolbar-divider" />
+        <button
+          className="nav-button"
+          onClick={() => travel('undo')}
+          disabled={!canTravel.undo}
+          title="Undo (Ctrl+Z)"
+        >
+          ↶
+        </button>
+        <button
+          className="nav-button"
+          onClick={() => travel('redo')}
+          disabled={!canTravel.redo}
+          title="Redo (Ctrl+Y)"
+        >
+          ↷
         </button>
         <span className="board-toolbar-divider" />
         <button className="nav-button" onClick={() => zoomBy(1 / 1.25)} title="Zoom out">

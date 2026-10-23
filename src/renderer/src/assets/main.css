@@ -47,6 +47,8 @@
   --accent: var(--ev-c-text-1);
   --accent-text: var(--ev-c-black);
   --error-text: #e8a0a0;
+  --toggle-on-background: var(--accent);
+  --toggle-on-text: var(--accent-text);
 
   --note-image-max-height: 60vh;
   --note-image-radius: 6px;
@@ -505,9 +507,13 @@ html.retiling::view-transition-new(root) {
   background-position: var(--board-x) var(--board-y);
 }
 
+.board {
+  cursor: grab;
+}
+
 .board.panning,
 .board.panning .card {
-  cursor: grab;
+  cursor: grabbing;
 }
 
 .board-marquee {
@@ -543,6 +549,32 @@ html.retiling::view-transition-new(root) {
 .board-toolbar .nav-button.wide {
   width: auto;
   padding: 0 10px;
+}
+
+/* A toggle that's switched on (Select). Filled, and stays filled on hover. */
+.board-toolbar .nav-button.active,
+.board-toolbar .nav-button.active:hover {
+  background: var(--toggle-on-background);
+  color: var(--toggle-on-text);
+  font-weight: 600;
+}
+
+/* In select mode a drag draws a box, so show a crosshair rather than a hand. */
+.board.selecting {
+  cursor: crosshair;
+}
+
+/* Touch screens: bigger targets, and the resize corner always shown on selected cards. */
+@media (pointer: coarse) {
+  .board-toolbar .nav-button {
+    height: 40px;
+    min-width: 40px;
+  }
+
+  .card-resize {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 .board-toolbar-divider {
