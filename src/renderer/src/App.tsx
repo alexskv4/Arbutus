@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { TreeNode } from '../../shared/types'
 import FileTree from './components/FileTree'
+import GardenView from './components/GardenView'
 import NoteEditor from './components/NoteEditor'
 
 interface OpenNote {
@@ -48,16 +49,21 @@ function App(): React.JSX.Element {
   return (
     <div className="layout">
       <aside className="sidebar">
-        <button className="garden-name" onClick={openGarden} title={root}>
-          {root.split(/[\\/]/).pop()}
-        </button>
+        <div className="garden-header">
+          <button className="garden-name" onClick={() => setNote(null)} title={root}>
+            {root.split(/[\\/]/).pop()}
+          </button>
+          <button className="garden-switch" onClick={openGarden} title="Open another garden">
+            ⇄
+          </button>
+        </div>
         <FileTree nodes={tree} selectedPath={note?.path ?? null} onSelect={selectNote} />
       </aside>
       <main className="content">
         {note ? (
           <NoteEditor key={note.path} path={note.path} initialContent={note.content} />
         ) : (
-          <p className="hint">Pick a note.</p>
+          <GardenView nodes={tree} onOpen={selectNote} />
         )}
       </main>
     </div>
