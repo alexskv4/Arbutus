@@ -11,6 +11,8 @@ export interface TreeNode {
 export interface GardenApi {
   // Shows a folder picker. Resolves to the chosen folder, or null if cancelled.
   openGarden: () => Promise<string | null>
+  // Reopens the garden from last time. Resolves to null if there isn't one.
+  restoreGarden: () => Promise<string | null>
   listTree: () => Promise<TreeNode[]>
   readFile: (path: string) => Promise<string>
   writeFile: (path: string, content: string) => Promise<void>

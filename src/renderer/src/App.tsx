@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { TreeNode } from '../../shared/types'
 import FileTree from './components/FileTree'
 import NoteEditor from './components/NoteEditor'
@@ -15,13 +15,22 @@ function App(): React.JSX.Element {
   // editor can never show one note's text while saving to another's path.
   const [note, setNote] = useState<OpenNote | null>(null)
 
-  const openGarden = async (): Promise<void> => {
-    const chosen = await window.api.openGarden()
-    if (!chosen) return
-    setRoot(chosen)
+  const showGarden = async (path: string): Promise<void> => {
+    setRoot(path)
     setTree(await window.api.listTree())
     setNote(null)
   }
+
+  const openGarden = async (): Promise<void> => {
+    const chosen = await window.api.openGarden()
+    if (chosen) await showGarden(chosen)
+  }
+
+  useEffect(() => {
+    window.api.restoreGarden().then((path) => {
+      if (path) showGarden(path)
+    })
+  }, [])
 
   const selectNote = async (path: string): Promise<void> => {
     const content = await window.api.readFile(path)

@@ -4,6 +4,7 @@ import type { GardenApi } from '../shared/types'
 // The only things the renderer can do. It never gets raw ipcRenderer or fs.
 const api: GardenApi = {
   openGarden: () => ipcRenderer.invoke('garden:open'),
+  restoreGarden: () => ipcRenderer.invoke('garden:restore'),
   listTree: () => ipcRenderer.invoke('garden:tree'),
   readFile: (path) => ipcRenderer.invoke('garden:read', path),
   writeFile: (path, content) => ipcRenderer.invoke('garden:write', path, content)

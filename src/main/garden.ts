@@ -1,9 +1,26 @@
-import { dialog, ipcMain } from 'electron'
-import { readdir, readFile, writeFile } from 'fs/promises'
+import { app, dialog, ipcMain } from 'electron'
+import { readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
 import type { TreeNode } from '../shared/types'
 
 let gardenRoot: string | null = null
+
+// App settings live in the OS app-data folder, never inside the garden itself.
+const settingsPath = (): string => join(app.getPath('userData'), 'settings.json')
+
+async function loadLastGarden(): Promise<string | null> {
+  try {
+    const { lastGarden } = JSON.parse(await readFile(settingsPath(), 'utf8'))
+    if (typeof lastGarden === 'string' && (await stat(lastGarden)).isDirectory()) return lastGarden
+  } catch {
+    // No settings yet, or the folder has been moved or deleted.
+  }
+  return null
+}
+
+async function saveLastGarden(path: string): Promise<void> {
+  await writeFile(settingsPath(), JSON.stringify({ lastGarden: path }, null, 2), 'utf8')
+}
 
 // Every path from the renderer is relative to the garden root. Refuse anything
 // that resolves outside it, so the renderer can never reach the rest of the disk.
@@ -48,6 +65,13 @@ export function registerGardenHandlers(): void {
     })
     if (result.canceled || result.filePaths.length === 0) return null
     gardenRoot = result.filePaths[0]
+    await saveLastGarden(gardenRoot)
+    return gardenRoot
+  })
+
+  ipcMain.handle('garden:restore', async () => {
+    // Already open if the renderer just reloaded; otherwise reopen last session's garden.
+    gardenRoot ??= await loadLastGarden()
     return gardenRoot
   })
 
