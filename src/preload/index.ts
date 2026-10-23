@@ -1,0 +1,20 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { GardenApi } from '../shared/types'
+
+// The only things the renderer can do. It never gets raw ipcRenderer or fs.
+const api: GardenApi = {
+  openGarden: () => ipcRenderer.invoke('garden:open'),
+  listTree: () => ipcRenderer.invoke('garden:tree'),
+  readFile: (path) => ipcRenderer.invoke('garden:read', path)
+}
+
+if (process.contextIsolated) {
+  try {
+    contextBridge.exposeInMainWorld('api', api)
+  } catch (error) {
+    console.error(error)
+  }
+} else {
+  // @ts-ignore (define in dts)
+  window.api = api
+}
