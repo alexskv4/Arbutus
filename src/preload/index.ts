@@ -8,7 +8,8 @@ const api: GardenApi = {
   listTree: () => ipcRenderer.invoke('garden:tree'),
   readFile: (path) => ipcRenderer.invoke('garden:read', path),
   writeFile: (path, content) => ipcRenderer.invoke('garden:write', path, content),
-  plant: (folder, kind, name) => ipcRenderer.invoke('garden:plant', folder, kind, name)
+  plant: (folder, kind, name) => ipcRenderer.invoke('garden:plant', folder, kind, name),
+  attach: (folder, fileName, data) => ipcRenderer.invoke('garden:attach', folder, fileName, data)
 }
 
 if (process.contextIsolated) {

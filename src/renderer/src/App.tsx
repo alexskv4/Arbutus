@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { TreeNode } from '../../shared/types'
+import BoardEditor from './components/BoardEditor'
 import FileTree from './components/FileTree'
 import GardenView from './components/GardenView'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
+import { isBoard } from './files'
 import { retile } from './retile'
 import { zoomBetween } from './zoom'
 
@@ -130,7 +132,9 @@ function App(): React.JSX.Element {
           onPlant={note ? undefined : plant}
         />
         <div className="content-body">
-          {note ? (
+          {note && isBoard(note.path) ? (
+            <BoardEditor key={note.path} path={note.path} initialContent={note.content} />
+          ) : note ? (
             <NoteEditor key={note.path} path={note.path} initialContent={note.content} />
           ) : (
             <GardenView

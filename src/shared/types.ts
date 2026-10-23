@@ -4,7 +4,8 @@ export interface TreeNode {
   name: string
   // Relative to the garden root, always with forward slashes.
   path: string
-  kind: 'folder' | 'note'
+  // note: a .md file. board: a .canvas file (JSON Canvas, jsoncanvas.org).
+  kind: 'folder' | 'note' | 'board'
   children?: TreeNode[]
 }
 
@@ -16,7 +17,10 @@ export interface GardenApi {
   listTree: () => Promise<TreeNode[]>
   readFile: (path: string) => Promise<string>
   writeFile: (path: string, content: string) => Promise<void>
-  // Creates a note (seed) or folder (plot) named `name` inside `folder` ('' is the
-  // garden root). Never overwrites. Resolves to the new item's path.
+  // Creates a note or board (seeds) or a folder (plot) named `name` inside `folder`
+  // ('' is the garden root). Never overwrites. Resolves to the new item's path.
   plant: (folder: string, kind: TreeNode['kind'], name: string) => Promise<string>
+  // Saves an image into `folder` (next to a note). Never overwrites: a clashing
+  // name gets -1, -2... Resolves to the saved image's path.
+  attach: (folder: string, fileName: string, data: Uint8Array) => Promise<string>
 }

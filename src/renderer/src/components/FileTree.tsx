@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { TreeNode } from '../../../shared/types'
+import { seedName } from '../files'
 
 interface FileTreeProps {
   nodes: TreeNode[]
@@ -45,7 +46,7 @@ function TreeItem({ node, selectedPath, onSelect }: TreeItemProps): React.JSX.El
         className={node.path === selectedPath ? 'tree-row selected' : 'tree-row'}
         onClick={() => onSelect(node.path)}
       >
-        {node.name.replace(/\.md$/i, '')}
+        {seedName(node.name)}
       </button>
     </li>
   )

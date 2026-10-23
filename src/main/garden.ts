@@ -1,6 +1,7 @@
-import { app, dialog, ipcMain } from 'electron'
+import { app, dialog, ipcMain, net, protocol } from 'electron'
 import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
+import { pathToFileURL } from 'url'
 import type { TreeNode } from '../shared/types'
 
 let gardenRoot: string | null = null
@@ -48,14 +49,21 @@ function checkName(name: string): string {
   return clean
 }
 
+// The file each kind of seed is stored as, and what a new one starts with.
+const SEED_FILES = {
+  note: { extension: '.md', initial: (name: string) => `# ${name}\n` },
+  board: { extension: '.canvas', initial: () => '{\n\t"nodes": [],\n\t"edges": []\n}\n' }
+}
+
 async function plant(folder: string, kind: TreeNode['kind'], name: string): Promise<string> {
   const clean = checkName(name)
-  const base = kind === 'note' ? clean.replace(/\.md$/i, '') : clean
-  const path = (folder ? folder + '/' : '') + (kind === 'note' ? `${base}.md` : base)
+  const seed = kind === 'folder' ? null : SEED_FILES[kind]
+  const base = seed ? clean.replace(new RegExp(`\\${seed.extension}$`, 'i'), '') : clean
+  const path = (folder ? folder + '/' : '') + base + (seed?.extension ?? '')
   const full = resolveInGarden(path)
   try {
     // 'wx' and a non-recursive mkdir both fail if something is already there.
-    if (kind === 'note') await writeFile(full, `# ${base}\n`, { encoding: 'utf8', flag: 'wx' })
+    if (seed) await writeFile(full, seed.initial(base), { encoding: 'utf8', flag: 'wx' })
     else await mkdir(full)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
@@ -64,6 +72,40 @@ async function plant(folder: string, kind: TreeNode['kind'], name: string): Prom
     throw error
   }
   return path
+}
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif'])
+
+// Saves an image next to a note, under its own name made filename-safe, adding
+// -1, -2... rather than ever overwriting. Resolves to the image's garden path.
+async function attach(folder: string, fileName: string, data: Uint8Array): Promise<string> {
+  const dot = fileName.lastIndexOf('.')
+  const extension = dot > 0 ? fileName.slice(dot).toLowerCase() : ''
+  if (!IMAGE_EXTENSIONS.has(extension)) throw new Error(`Not an image: ${fileName}`)
+  const stem =
+    fileName
+      .slice(0, dot)
+      .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || 'image'
+
+  for (let n = 0; ; n++) {
+    const path = (folder ? folder + '/' : '') + (n ? `${stem}-${n}` : stem) + extension
+    try {
+      await writeFile(resolveInGarden(path), data, { flag: 'wx' })
+      return path
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
+// garden://file/<path> serves a file from the open garden, so notes can show their
+// images without the renderer being allowed to load arbitrary files. Must be
+// called before the app is ready.
+export function registerGardenScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: 'garden', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  ])
 }
 
 async function readTree(root: string, dir: string): Promise<TreeNode[]> {
@@ -81,6 +123,8 @@ async function readTree(root: string, dir: string): Promise<TreeNode[]> {
       nodes.push({ name: entry.name, path, kind: 'folder', children: await readTree(root, full) })
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
       nodes.push({ name: entry.name, path, kind: 'note' })
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.canvas')) {
+      nodes.push({ name: entry.name, path, kind: 'board' })
     }
   }
 
@@ -122,4 +166,17 @@ export function registerGardenHandlers(): void {
   ipcMain.handle('garden:plant', (_event, folder: string, kind: TreeNode['kind'], name: string) =>
     plant(folder, kind, name)
   )
+
+  ipcMain.handle('garden:attach', (_event, folder: string, fileName: string, data: Uint8Array) =>
+    attach(folder, fileName, data)
+  )
+
+  protocol.handle('garden', (request) => {
+    try {
+      const path = decodeURIComponent(new URL(request.url).pathname).replace(/^\//, '')
+      return net.fetch(pathToFileURL(resolveInGarden(path)).toString())
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
 }

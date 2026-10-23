@@ -1,10 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useMemo } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView } from '@codemirror/view'
-
-const SAVE_DELAY_MS = 400
-const extensions = [markdown(), EditorView.lineWrapping]
+import { images } from '../editor/images'
+import { useAutosave } from '../useAutosave'
 
 interface NoteEditorProps {
   path: string
@@ -17,31 +16,13 @@ function NoteEditor({ path, initialContent }: NoteEditorProps): React.JSX.Elemen
   // CodeMirror always hands back "\n" line endings. Restore the file's own
   // endings on save so we never rewrite a file just because of how it was opened.
   const eol = initialContent.includes('\r\n') ? '\r\n' : '\n'
-  const pending = useRef<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const flush = (): void => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-    if (pending.current === null) return
-    const content = eol === '\n' ? pending.current : pending.current.replace(/\n/g, eol)
-    pending.current = null
-    window.api.writeFile(path, content).catch((error) => console.error('Save failed', error))
-  }
-
-  const handleChange = (value: string): void => {
-    pending.current = value
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(flush, SAVE_DELAY_MS)
-  }
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => flush, [])
+  const extensions = useMemo(() => [markdown(), EditorView.lineWrapping, images(path)], [path])
+  const save = useAutosave(path)
 
   return (
     <CodeMirror
       value={initialContent}
-      onChange={handleChange}
+      onChange={(value) => save(eol === '\n' ? value : value.replace(/\n/g, eol))}
       extensions={extensions}
       theme="dark"
       basicSetup={{ lineNumbers: false, foldGutter: false }}

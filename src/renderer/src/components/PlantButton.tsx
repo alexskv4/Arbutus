@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { TreeNode } from '../../../shared/types'
 
+const PLANT_LABELS: Record<TreeNode['kind'], { label: string; placeholder: string }> = {
+  note: { label: 'Seed', placeholder: 'Name your seed' },
+  board: { label: 'Board', placeholder: 'Name your board' },
+  folder: { label: 'Plot', placeholder: 'Name your plot' }
+}
+
 interface PlantButtonProps {
   // Plants it, then resolves to a function that shows it in the garden.
   onPlant: (kind: TreeNode['kind'], name: string) => Promise<() => void>
@@ -63,7 +69,7 @@ function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
           onKeyDown={(event) => event.key === 'Escape' && close()}
         >
           <div className="plant-kinds" role="radiogroup" aria-label="What to plant">
-            {(['note', 'folder'] as const).map((option) => (
+            {(['note', 'board', 'folder'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
@@ -72,7 +78,7 @@ function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
                 className={kind === option ? 'plant-kind selected' : 'plant-kind'}
                 onClick={() => setKind(option)}
               >
-                {option === 'note' ? 'Seed' : 'Plot'}
+                {PLANT_LABELS[option].label}
               </button>
             ))}
           </div>
@@ -83,7 +89,7 @@ function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
               setName(event.target.value)
               setError(null)
             }}
-            placeholder={kind === 'note' ? 'Name your seed' : 'Name your plot'}
+            placeholder={PLANT_LABELS[kind].placeholder}
             aria-label="Name"
             autoFocus
           />

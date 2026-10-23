@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { TreeNode } from '../../../shared/types'
+import { seedName } from '../files'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
 // down for a crowded one. Past MIN_ZOOM it scrolls instead.
@@ -174,7 +175,7 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
 // packBeds sets its width.
 function Bed({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element {
   const folders = nodes.filter((node) => node.kind === 'folder')
-  const notes = nodes.filter((node) => node.kind === 'note')
+  const notes = nodes.filter((node) => node.kind !== 'folder')
 
   return (
     <div className="bed">
@@ -213,11 +214,12 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
   return (
     <div className="seeds" style={{ '--seed-columns': columns } as CSSProperties}>
       {notes.map((note) => {
-        const name = note.name.replace(/\.md$/i, '')
+        const name = seedName(note.name)
         return (
           <button
             key={note.path}
-            className="seed"
+            // Boards get their own marker, so they stand out from notes.
+            className={note.kind === 'board' ? 'seed board' : 'seed'}
             data-path={note.path}
             aria-label={name}
             onClick={(event) => {

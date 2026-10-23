@@ -1,4 +1,5 @@
 import type { TreeNode } from '../../../shared/types'
+import { seedName } from '../files'
 import PlantButton from './PlantButton'
 
 interface NavBarProps {
@@ -45,7 +46,7 @@ function NavBar({
       <ol className="crumbs">
         {parts.map((part, index) => {
           const crumbPath = parts.slice(0, index + 1).join('/')
-          const label = part.replace(/\.md$/i, '')
+          const label = seedName(part)
           return (
             <li key={crumbPath}>
               {index === parts.length - 1 ? (
