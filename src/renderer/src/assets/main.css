@@ -3,21 +3,37 @@
 /* Garden tokens. A theme only needs to override these. */
 :root {
   --garden-padding: 40px;
-  --garden-gap: 32px;
+  /* Space between plots and seed groups, both in the garden and inside a plot.
+     Keep them equal so zooming into a plot lines up with its own view. */
+  --bed-gap: 24px;
 
   --plot-border: var(--ev-c-gray-2);
   --plot-border-width: 1px;
   --plot-radius: 6px;
   --plot-padding: 16px;
-  --plot-gap: 16px;
   --plot-min-size: 64px;
+  --plot-background: transparent;
+  --plot-background-hover: rgba(255, 255, 255, 0.04);
+  --plot-border-hover: var(--ev-c-gray-1);
   --plot-label: var(--ev-c-text-3);
   --plot-label-size: 12px;
+  --plot-label-hover: var(--ev-c-text-1);
 
   --seed-size: 10px;
   --seed-gap: 12px;
   --seed-color: var(--ev-c-text-3);
   --seed-color-hover: var(--ev-c-text-1);
+
+  --nav-padding: 8px 16px;
+  --nav-border: var(--color-background-mute);
+  --nav-font-size: 14px;
+  --nav-text: var(--ev-c-text-2);
+  --nav-text-current: var(--ev-c-text-1);
+  --nav-separator: var(--ev-c-text-3);
+
+  --hover-duration: 150ms;
+  --zoom-duration: 500ms;
+  --zoom-easing: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 button {
@@ -112,7 +128,68 @@ button {
 
 .content {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.content-body {
+  flex: 1;
   overflow-y: auto;
+}
+
+.navbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--nav-padding);
+  border-bottom: 1px solid var(--nav-border);
+  font-size: var(--nav-font-size);
+  user-select: none;
+}
+
+.nav-button {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--nav-text);
+}
+
+.nav-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.crumbs {
+  display: flex;
+  list-style: none;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.crumbs li + li::before {
+  content: '/';
+  padding: 0 6px;
+  color: var(--nav-separator);
+}
+
+.crumb {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--nav-text);
+}
+
+.crumb.current {
+  color: var(--nav-text-current);
+}
+
+.nav-button:not(:disabled):hover,
+button.crumb:hover {
+  background: var(--color-background-mute);
+  color: var(--nav-text-current);
 }
 
 .content .cm-editor {
@@ -126,10 +203,7 @@ button {
 }
 
 .garden {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--garden-gap);
+  width: max-content;
   padding: var(--garden-padding);
 }
 
@@ -139,25 +213,72 @@ button {
   padding: var(--plot-padding);
   border: var(--plot-border-width) solid var(--plot-border);
   border-radius: var(--plot-radius);
+  background: var(--plot-background);
+  cursor: pointer;
+  transition:
+    background var(--hover-duration),
+    border-color var(--hover-duration);
+}
+
+/* Light up only the innermost plot under the pointer, not every plot around it. */
+.plot:hover:not(:has(.plot:hover)) {
+  background: var(--plot-background-hover);
+  border-color: var(--plot-border-hover);
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--zoom-duration);
+  animation-timing-function: var(--zoom-easing);
+}
+
+/* The camera zoom (zoom.ts) animates these itself. Keep it inside the garden area. */
+::view-transition-group(garden-zoom) {
+  clip-path: inset(0);
+}
+
+::view-transition-old(garden-zoom),
+::view-transition-new(garden-zoom) {
+  animation: none;
+  transform-origin: 0 0;
 }
 
 .plot-name {
+  display: block;
+  /* The text alone doesn't size the plot: text width changes slightly with zoom,
+     which would make plots re-wrap. GardenView pins a fixed min-width instead. */
+  contain: inline-size;
+  white-space: nowrap;
   margin-bottom: 10px;
+  padding: 0;
   font-size: var(--plot-label-size);
   color: var(--plot-label);
   letter-spacing: 0.04em;
 }
 
-.plot-bed {
+.plot-name:hover {
+  color: var(--plot-label-hover);
+  text-decoration: underline;
+}
+
+/* GardenView gives each bed a width from its contents, so it wraps the same
+   way wherever it's drawn. Until then it sits on one row. */
+.bed {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--plot-gap);
+  gap: var(--bed-gap);
+  width: max-content;
+}
+
+.bed > * {
+  flex: none;
 }
 
 .seeds {
   display: grid;
-  grid-template-columns: repeat(var(--columns), var(--seed-size));
+  grid-template-columns: repeat(var(--seed-columns), var(--seed-size));
   gap: var(--seed-gap);
 }
 

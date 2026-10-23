@@ -1,40 +1,164 @@
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { TreeNode } from '../../../shared/types'
+
+// How far the garden may be scaled to fit the screen: up for a sparse garden,
+// down for a crowded one. Past MIN_ZOOM it scrolls instead.
+const MAX_ZOOM = 6
+const MIN_ZOOM = 0.5
+// Width-to-height ratio every bed aims for when it wraps.
+const BED_ASPECT = 1.5
+
+interface Size {
+  width: number
+  height: number
+}
+
+// Where flex-wrap would put the items if the bed were `maxWidth` wide: the size of the result.
+function wrapAt(items: Size[], gap: number, maxWidth: number): Size {
+  let width = 0
+  let height = 0
+  let rowWidth = 0
+  let rowHeight = 0
+  for (const item of items) {
+    if (rowWidth > 0 && rowWidth + gap + item.width > maxWidth) {
+      height += rowHeight + gap
+      rowWidth = 0
+      rowHeight = 0
+    }
+    rowWidth += (rowWidth > 0 ? gap : 0) + item.width
+    rowHeight = Math.max(rowHeight, item.height)
+    width = Math.max(width, rowWidth)
+  }
+  return { width, height: height + rowHeight }
+}
+
+// Picks a width for a bed's wrapping: every possible first row is tried, and the
+// result closest to BED_ASPECT wins.
+function bestWidth(items: Size[], gap: number): number {
+  let best = Infinity
+  let bestScore = Infinity
+  let firstRow = -gap
+  for (const item of items) {
+    firstRow += gap + item.width
+    const box = wrapAt(items, gap, firstRow)
+    const score = Math.abs(Math.log(box.width / box.height / BED_ASPECT))
+    if (score < bestScore) {
+      bestScore = score
+      best = box.width
+    }
+  }
+  return best
+}
+
+// Gives every bed a width worked out from its own contents alone, so a plot wraps
+// the same way whether it's drawn small inside its parent or zoomed in to fill the view.
+// Must run at zoom 1: text doesn't scale exactly with zoom, so everything is turned
+// into fixed pixel widths here, which do.
+function packBeds(garden: HTMLElement): void {
+  // Plot names don't size their plot by themselves (see .plot-name); pin each to its
+  // natural width instead.
+  for (const label of garden.querySelectorAll<HTMLElement>('.plot-name')) {
+    const text = label.firstElementChild?.getBoundingClientRect().width ?? 0
+    label.style.minWidth = `${Math.ceil(text)}px`
+  }
+
+  const beds = [...garden.querySelectorAll<HTMLElement>('.bed')]
+  for (const bed of beds) bed.style.removeProperty('width')
+
+  // Innermost first, so each plot already has its final size when its parent is packed.
+  for (const bed of beds.reverse()) {
+    const gap = parseFloat(getComputedStyle(bed).columnGap) || 0
+    const items = [...bed.children].map((child) => child.getBoundingClientRect())
+    if (items.length === 0) continue
+    // Half a gap of slack soaks up border rounding at other zooms, but is too
+    // small to let another item onto a row.
+    bed.style.width = `${Math.ceil(bestWidth(items, gap) + gap / 2)}px`
+  }
+}
 
 interface GardenViewProps {
   nodes: TreeNode[]
   onOpen: (path: string) => void
+  onOpenPlot: (path: string) => void
 }
 
 // The home screen: every folder is a plot, every note a seed inside it.
-function GardenView({ nodes, onOpen }: GardenViewProps): React.JSX.Element {
+function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+
+  // Scale the garden to fill the area: a few plots get big, a crowded garden shrinks
+  // to fit. CSS zoom re-lays it out, so it stays crisp.
+  useLayoutEffect(() => {
+    const garden = ref.current
+    const area = garden?.parentElement
+    if (!garden || !area) return
+
+    const fitsAt = (zoom: number): boolean => {
+      garden.style.setProperty('zoom', String(zoom))
+      return area.scrollHeight <= area.clientHeight && area.scrollWidth <= area.clientWidth
+    }
+
+    const fit = (): void => {
+      if (fitsAt(MAX_ZOOM)) return
+      // Binary search for the largest zoom that still fits; MIN_ZOOM if nothing does.
+      let low = MIN_ZOOM
+      let high = MAX_ZOOM
+      for (let i = 0; i < 8; i++) {
+        const mid = (low + high) / 2
+        if (fitsAt(mid)) low = mid
+        else high = mid
+      }
+      fitsAt(low)
+    }
+
+    // Pack at normal size so measurements are in plain CSS pixels, then scale to fit.
+    garden.style.setProperty('zoom', '1')
+    packBeds(garden)
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [nodes])
+
   if (nodes.length === 0) {
-    return <p className="hint">This garden is empty.</p>
+    return <p className="hint">Nothing planted here yet.</p>
   }
 
   return (
-    <div className="garden">
-      <Plots nodes={nodes} onOpen={onOpen} />
+    <div className="garden" ref={ref}>
+      <Bed nodes={nodes} onOpen={onOpen} onOpenPlot={onOpenPlot} />
     </div>
   )
 }
 
-function Plots({ nodes, onOpen }: GardenViewProps): React.JSX.Element {
+// What grows in one folder: its seeds as one group, then its sub-plots.
+// packBeds sets its width.
+function Bed({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element {
   const folders = nodes.filter((node) => node.kind === 'folder')
   const notes = nodes.filter((node) => node.kind === 'note')
 
   return (
-    <>
+    <div className="bed">
       {notes.length > 0 && <Seeds notes={notes} onOpen={onOpen} />}
       {folders.map((folder) => (
-        <section key={folder.path} className="plot" data-path={folder.path}>
-          <h2 className="plot-name">{folder.name}</h2>
-          <div className="plot-bed">
-            <Plots nodes={folder.children ?? []} onOpen={onOpen} />
-          </div>
+        <section
+          key={folder.path}
+          className="plot"
+          data-path={folder.path}
+          onClick={(event) => {
+            // Only the innermost plot under the click should open.
+            event.stopPropagation()
+            onOpenPlot(folder.path)
+          }}
+        >
+          {/* A real button for keyboard users; its click bubbles up to the plot. */}
+          <button className="plot-name">
+            <span>{folder.name}</span>
+          </button>
+          <Bed nodes={folder.children ?? []} onOpen={onOpen} onOpenPlot={onOpenPlot} />
         </section>
       ))}
-    </>
+    </div>
   )
 }
 
@@ -48,7 +172,7 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
   const columns = Math.ceil(Math.sqrt(notes.length))
 
   return (
-    <div className="seeds" style={{ '--columns': columns } as CSSProperties}>
+    <div className="seeds" style={{ '--seed-columns': columns } as CSSProperties}>
       {notes.map((note) => {
         const name = note.name.replace(/\.md$/i, '')
         return (
@@ -58,7 +182,10 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
             data-path={note.path}
             title={name}
             aria-label={name}
-            onClick={() => onOpen(note.path)}
+            onClick={(event) => {
+              event.stopPropagation()
+              onOpen(note.path)
+            }}
           />
         )
       })}

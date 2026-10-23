@@ -1,0 +1,149 @@
+import { flushSync } from 'react-dom'
+
+const NAME = 'garden-zoom'
+
+// A camera move over the outer view: scale around the garden area's top-left
+// corner by `scale`, then shift by (x, y).
+interface Camera {
+  scale: number
+  x: number
+  y: number
+}
+
+// Where the plot sits in the outer view.
+interface PlotInOuterView {
+  plot: DOMRect
+  // The first thing growing in the plot: its seeds, or its first sub-plot.
+  firstChild?: DOMRect
+}
+
+// True if `path` is somewhere below `folder`. '' is the garden root.
+function isBelow(path: string, folder: string): boolean {
+  return folder === '' ? path !== '' : path.startsWith(folder + '/')
+}
+
+function gardenArea(): HTMLElement | null {
+  return document.querySelector('.content-body')
+}
+
+function measureOuter(plotPath: string): PlotInOuterView | null {
+  const plot = document.querySelector(`.plot[data-path="${CSS.escape(plotPath)}"]`)
+  if (!plot) return null
+  return {
+    plot: plot.getBoundingClientRect(),
+    firstChild: plot.querySelector(':scope > .bed > *')?.getBoundingClientRect()
+  }
+}
+
+// In the inner view the plot's contents are the garden itself, so its first
+// child is the same seeds or sub-plot as the outer view's firstChild.
+function measureInner(): DOMRect | undefined {
+  return document.querySelector('.garden > .bed > *')?.getBoundingClientRect()
+}
+
+// The camera move that carries the plot's contents from where they are drawn in
+// the outer view to exactly where they sit in the inner view, so nothing jumps.
+function cameraFor(area: DOMRect, outer: PlotInOuterView, inner?: DOMRect): Camera {
+  if (outer.firstChild && inner) {
+    const scale = inner.width / outer.firstChild.width
+    return {
+      scale,
+      x: inner.left - area.left - scale * (outer.firstChild.left - area.left),
+      y: inner.top - area.top - scale * (outer.firstChild.top - area.top)
+    }
+  }
+
+  // An empty plot has nothing to line up, so just centre it and fill the area.
+  const { plot } = outer
+  const scale = Math.min(area.width / plot.width, area.height / plot.height)
+  return {
+    scale,
+    x: area.width / 2 - scale * (plot.left - area.left + plot.width / 2),
+    y: area.height / 2 - scale * (plot.top - area.top + plot.height / 2)
+  }
+}
+
+// The outer view, moved by the camera.
+const zoomedIn = ({ scale, x, y }: Camera): string => `translate(${x}px, ${y}px) scale(${scale})`
+
+// The inner view, moved by the inverse, so it stays lined up with the outer view.
+const shrunkInto = ({ scale, x, y }: Camera): string =>
+  `translate(${-x / scale}px, ${-y / scale}px) scale(${1 / scale})`
+
+function timing(): KeyframeAnimationOptions {
+  const style = getComputedStyle(document.documentElement)
+  return {
+    duration: parseFloat(style.getPropertyValue('--zoom-duration')) || 500,
+    easing: style.getPropertyValue('--zoom-easing').trim() || 'ease-in-out',
+    fill: 'both'
+  }
+}
+
+function animate(which: 'old' | 'new', keyframes: Keyframe[]): void {
+  document.documentElement.animate(keyframes, {
+    ...timing(),
+    pseudoElement: `::view-transition-${which}(${NAME})`
+  })
+}
+
+// Moves between two folders in the garden view like a camera. Zooming in, the
+// garden scales up around the plot until its contents are the size and place they
+// will be in the plot's own view, while the neighbours fade away. Zooming out plays
+// the same move backwards. Any other move, or reduced motion, just runs `update`.
+export function zoomBetween(from: string, to: string, update: () => void): void {
+  const zoomingIn = isBelow(to, from)
+  const area = gardenArea()
+  if (
+    !document.startViewTransition ||
+    !area ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    (!zoomingIn && !isBelow(from, to))
+  ) {
+    update()
+    return
+  }
+
+  // The deeper folder is the plot we move onto or away from. The outer view is
+  // the one before the update when zooming in, and after it when zooming out.
+  const plot = zoomingIn ? to : from
+  let outer = zoomingIn ? measureOuter(plot) : null
+  let inner = zoomingIn ? undefined : measureInner()
+
+  area.style.setProperty('view-transition-name', NAME)
+  const transition = document.startViewTransition(() => {
+    flushSync(update)
+    if (zoomingIn) inner = measureInner()
+    else outer = measureOuter(plot)
+  })
+
+  transition.ready.then(() => {
+    if (!outer) return
+    const camera = cameraFor(area.getBoundingClientRect(), outer, inner)
+    // Both views move together, lined up. Fading one into the other only changes
+    // what isn't shared: the neighbours, and the plot's own outline and label.
+    if (zoomingIn) {
+      animate('old', [
+        { transform: 'none', opacity: 1 },
+        { opacity: 1, offset: 0.3 },
+        { transform: zoomedIn(camera), opacity: 0 }
+      ])
+      animate('new', [
+        { transform: shrunkInto(camera), opacity: 0 },
+        { opacity: 0, offset: 0.3 },
+        { transform: 'none', opacity: 1 }
+      ])
+    } else {
+      animate('old', [
+        { transform: 'none', opacity: 1 },
+        { opacity: 0, offset: 0.7 },
+        { transform: shrunkInto(camera), opacity: 0 }
+      ])
+      animate('new', [
+        { transform: zoomedIn(camera), opacity: 0 },
+        { opacity: 1, offset: 0.7 },
+        { transform: 'none', opacity: 1 }
+      ])
+    }
+  })
+  transition.finished.finally(() => area.style.removeProperty('view-transition-name'))
+}
