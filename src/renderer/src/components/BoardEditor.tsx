@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { folderOf, gardenUrl, seedName } from '../files'
 import { useAutosave } from '../useAutosave'
 
@@ -24,13 +24,39 @@ interface CanvasFile {
   [field: string]: unknown
 }
 
+// How the board is being looked at: board point (0, 0) is drawn at (x, y) in the
+// viewport, and everything is scaled by zoom. Not saved; JSON Canvas has no place for it.
+interface Camera {
+  x: number
+  y: number
+  zoom: number
+}
+
+interface Point {
+  x: number
+  y: number
+}
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg|avif)$/i
 const MIN_CARD_SIZE = 40
 // New images are scaled so their longer side is at most this.
 const NEW_IMAGE_SIZE = 320
-// Empty space kept around the cards, so there's always room to drag further out.
-const MARGIN = 40
-const ROOM_TO_GROW = 400
+const NEW_TEXT = { width: 260, height: 140 }
+// Space a new group leaves around its cards; more at the top for the label.
+const GROUP_PADDING = 40
+const MIN_ZOOM = 0.1
+const MAX_ZOOM = 4
+// Space left around the cards when fitting them in view.
+const FIT_MARGIN = 48
+// How many steps Ctrl+Z can go back.
+const HISTORY_LIMIT = 200
 
 function parse(content: string): CanvasFile | null {
   try {
@@ -44,6 +70,28 @@ function parse(content: string): CanvasFile | null {
 }
 
 const newId = (): string => crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+const isImage = (node: CanvasNode): boolean =>
+  node.type === 'file' && IMAGE_FILE.test(node.file ?? '')
+
+// True if `inner` lies entirely within `outer`.
+const contains = (outer: Box, inner: Box): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height
+
+const overlaps = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+// The smallest box around all of `boxes`.
+function bounds(boxes: Box[]): Box {
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  const right = Math.max(...boxes.map((box) => box.x + box.width))
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height))
+  return { x, y, width: right - x, height: bottom - y }
+}
 
 async function imageSize(file: File): Promise<{ width: number; height: number }> {
   try {
@@ -55,6 +103,27 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
     // createImageBitmap can't read every format (SVG, for one).
     return { width: NEW_IMAGE_SIZE, height: NEW_IMAGE_SIZE }
   }
+}
+
+// The camera that shows every card, centred, never zoomed in past 100%.
+function fitCamera(nodes: CanvasNode[], width: number, height: number): Camera {
+  if (nodes.length === 0) return { x: width / 2, y: height / 2, zoom: 1 }
+  const box = bounds(nodes)
+  const zoom = clampZoom(
+    Math.min(1, (width - 2 * FIT_MARGIN) / box.width, (height - 2 * FIT_MARGIN) / box.height)
+  )
+  return {
+    x: (width - box.width * zoom) / 2 - box.x * zoom,
+    y: (height - box.height * zoom) / 2 - box.y * zoom,
+    zoom
+  }
+}
+
+// Zooms to `zoom`, keeping the board point under viewport point (px, py) where it is.
+function zoomAround(camera: Camera, zoom: number, px: number, py: number): Camera {
+  const next = clampZoom(zoom)
+  const scale = next / camera.zoom
+  return { x: px - (px - camera.x) * scale, y: py - (py - camera.y) * scale, zoom: next }
 }
 
 interface BoardEditorProps {
@@ -73,80 +142,305 @@ function BoardEditor({ path, initialContent }: BoardEditorProps): React.JSX.Elem
 
 function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.Element {
   const [nodes, setNodes] = useState<CanvasNode[]>(file.nodes ?? [])
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  // The text card or group label being typed into.
+  const [editing, setEditing] = useState<string | null>(null)
+  const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 })
+  // The selection box being dragged out, in viewport pixels.
+  const [marquee, setMarquee] = useState<Box | null>(null)
+  // Space held down: dragging pans instead of selecting.
+  const [spaceHeld, setSpaceHeld] = useState(false)
   const latest = useRef(nodes)
-  const surface = useRef<HTMLDivElement>(null)
+  // Earlier and undone versions of the cards, for Ctrl+Z / Ctrl+Y.
+  const history = useRef<{ undo: CanvasNode[][]; redo: CanvasNode[][] }>({ undo: [], redo: [] })
+  // A card just created by Text or Group: finishing its first edit belongs to
+  // the same undo step as creating it.
+  const fresh = useRef<string | null>(null)
+  const viewport = useRef<HTMLDivElement>(null)
   const save = useAutosave(path)
 
-  // JSON Canvas allows negative coordinates. Draw relative to the top-left-most
-  // card, fixed when the board opens so nothing jumps while you drag.
-  const [origin] = useState(() => ({
-    x: Math.min(0, ...nodes.map((node) => node.x)) - MARGIN,
-    y: Math.min(0, ...nodes.map((node) => node.y)) - MARGIN
-  }))
-
-  // Every change goes through here, so it's saved; nothing is written just by opening.
-  const update = (change: (nodes: CanvasNode[]) => CanvasNode[]): void => {
-    const next = change(latest.current)
+  const show = (next: CanvasNode[]): void => {
     latest.current = next
     setNodes(next)
     save(JSON.stringify({ ...file, nodes: next, edges: file.edges ?? [] }, null, '\t') + '\n')
   }
 
+  // Every change goes through here, so it's saved (nothing is written just by
+  // opening) and can be undone. `record: false` folds it into the last undo step,
+  // so a whole drag is one step rather than one per pixel.
+  const update = (change: (nodes: CanvasNode[]) => CanvasNode[], record = true): void => {
+    if (record) {
+      history.current.undo.push(latest.current)
+      if (history.current.undo.length > HISTORY_LIMIT) history.current.undo.shift()
+      history.current.redo = []
+    }
+    show(change(latest.current))
+  }
+
+  // Steps back (or forward) through history. Selection keeps only cards that still exist.
+  const travel = (from: 'undo' | 'redo'): void => {
+    const to = from === 'undo' ? 'redo' : 'undo'
+    const version = history.current[from].pop()
+    if (!version) return
+    history.current[to].push(latest.current)
+    show(version)
+    setEditing(null)
+    setSelected((ids) => ids.filter((id) => version.some((node) => node.id === id)))
+  }
+
+  const edit = (id: string, fields: Partial<CanvasNode>, record = true): void =>
+    update((all) => all.map((node) => (node.id === id ? { ...node, ...fields } : node)), record)
+
   // Board coordinates for a point on screen.
-  const toBoard = (clientX: number, clientY: number): { x: number; y: number } => {
-    const rect = surface.current!.getBoundingClientRect()
+  const toBoard = (clientX: number, clientY: number): Point => {
+    const rect = viewport.current!.getBoundingClientRect()
     return {
-      x: Math.round(clientX - rect.left + origin.x),
-      y: Math.round(clientY - rect.top + origin.y)
+      x: Math.round((clientX - rect.left - camera.x) / camera.zoom),
+      y: Math.round((clientY - rect.top - camera.y) / camera.zoom)
     }
   }
 
-  // Drag a card to move it, or its corner to resize it. Images keep their shape.
-  const startGesture = (event: React.PointerEvent, id: string, mode: 'move' | 'resize'): void => {
-    if (event.button !== 0) return
-    event.stopPropagation()
-    setSelected(id)
-    const start = latest.current.find((node) => node.id === id)
-    if (!start) return
-    const keepShape = start.type === 'file' && IMAGE_FILE.test(start.file ?? '')
-    const { clientX: x0, clientY: y0 } = event
+  const viewCenter = (): Point => {
+    const rect = viewport.current!.getBoundingClientRect()
+    return toBoard(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  }
 
-    const onMove = (move: PointerEvent): void => {
-      const dx = Math.round(move.clientX - x0)
-      const dy = Math.round(move.clientY - y0)
-      update((all) =>
-        all.map((node) => {
-          if (node.id !== id) return node
-          if (mode === 'move') {
-            return {
-              ...node,
-              x: Math.max(origin.x, start.x + dx),
-              y: Math.max(origin.y, start.y + dy)
-            }
-          }
-          const width = Math.max(MIN_CARD_SIZE, start.width + dx)
-          const height = keepShape
-            ? Math.round((width * start.height) / start.width)
-            : Math.max(MIN_CARD_SIZE, start.height + dy)
-          return { ...node, width, height }
-        })
+  const fit = (): void => {
+    const rect = viewport.current!.getBoundingClientRect()
+    setCamera(fitCamera(latest.current, rect.width, rect.height))
+  }
+
+  const zoomBy = (factor: number): void => {
+    const rect = viewport.current!.getBoundingClientRect()
+    setCamera((current) =>
+      zoomAround(current, current.zoom * factor, rect.width / 2, rect.height / 2)
+    )
+  }
+
+  // Open with every card in view, and focused so keys work straight away.
+  useLayoutEffect(() => {
+    fit()
+    viewport.current?.focus()
+  }, [])
+
+  // Scroll pans; Ctrl + scroll (or a trackpad pinch) zooms towards the pointer.
+  // Attached by hand because React's wheel listener can't preventDefault.
+  useEffect(() => {
+    const element = viewport.current!
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault()
+      const rect = element.getBoundingClientRect()
+      setCamera((current) =>
+        event.ctrlKey
+          ? zoomAround(
+              current,
+              current.zoom * Math.exp(-event.deltaY * 0.002),
+              event.clientX - rect.left,
+              event.clientY - rect.top
+            )
+          : { ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }
       )
     }
-    // Listen on the whole window: the pointer soon leaves a small handle while
-    // resizing, and the gesture should carry on wherever it goes.
-    const onUp = (): void => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // Follows the pointer across the whole window until it's released, calling
+  // `onMove` with how far it has travelled on screen.
+  const track = (
+    event: React.PointerEvent,
+    onMove: (dx: number, dy: number) => void,
+    onEnd?: () => void
+  ): void => {
+    const { clientX: x0, clientY: y0 } = event
+    const move = (pointer: PointerEvent): void => onMove(pointer.clientX - x0, pointer.clientY - y0)
+    const end = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      onEnd?.()
     }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+
+  // On empty space: drag a box to select (Shift/Ctrl adds to the selection), or
+  // pan with the middle button or while holding Space.
+  // Any text being typed is finished by the blur that follows, not here: removing
+  // the text box first would lose what was typed.
+  const startOnEmpty = (event: React.PointerEvent): void => {
+    if (event.button === 1 || (event.button === 0 && spaceHeld)) {
+      event.preventDefault()
+      const start = camera
+      track(event, (dx, dy) => setCamera({ ...start, x: start.x + dx, y: start.y + dy }))
+      return
+    }
+    if (event.button !== 0) return
+
+    const base = event.shiftKey || event.ctrlKey || event.metaKey ? selected : []
+    setSelected(base)
+    const rect = viewport.current!.getBoundingClientRect()
+    const x0 = event.clientX - rect.left
+    const y0 = event.clientY - rect.top
+    const view = camera
+
+    track(
+      event,
+      (dx, dy) => {
+        const box = {
+          x: Math.min(x0, x0 + dx),
+          y: Math.min(y0, y0 + dy),
+          width: Math.abs(dx),
+          height: Math.abs(dy)
+        }
+        setMarquee(box)
+        // The same box on the board. Cards it touches are picked; groups only
+        // when it covers them, so a box drawn inside a group doesn't pick the group.
+        const onBoard = {
+          x: (box.x - view.x) / view.zoom,
+          y: (box.y - view.y) / view.zoom,
+          width: box.width / view.zoom,
+          height: box.height / view.zoom
+        }
+        const hit = latest.current
+          .filter((node) =>
+            node.type === 'group' ? contains(onBoard, node) : overlaps(onBoard, node)
+          )
+          .map((node) => node.id)
+        setSelected([...new Set([...base, ...hit])])
+      },
+      () => setMarquee(null)
+    )
+  }
+
+  // Click a card to select it (Shift/Ctrl-click adds or removes it), then drag to
+  // move the whole selection; groups bring the cards inside them.
+  const startMove = (event: React.PointerEvent, id: string): void => {
+    if (event.button !== 0 || spaceHeld) return
+    event.stopPropagation()
+    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
+      return
+    }
+
+    const selection = selected.includes(id) ? selected : [id]
+    setSelected(selection)
+    const groups = latest.current.filter(
+      (node) => selection.includes(node.id) && node.type === 'group'
+    )
+    const startOf = new Map(
+      latest.current
+        .filter(
+          (node) => selection.includes(node.id) || groups.some((group) => contains(group, node))
+        )
+        .map((node) => [node.id, node])
+    )
+    const zoom = camera.zoom
+    let recorded = false
+
+    track(event, (screenDx, screenDy) => {
+      const dx = Math.round(screenDx / zoom)
+      const dy = Math.round(screenDy / zoom)
+      update(
+        (all) =>
+          all.map((node) => {
+            const from = startOf.get(node.id)
+            return from ? { ...node, x: from.x + dx, y: from.y + dy } : node
+          }),
+        !recorded
+      )
+      recorded = true
+    })
+  }
+
+  // Drag a card's corner to resize it. Images keep their shape.
+  const startResize = (event: React.PointerEvent, id: string): void => {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    if (!selected.includes(id)) setSelected([id])
+    const from = latest.current.find((node) => node.id === id)
+    if (!from) return
+    const zoom = camera.zoom
+    let recorded = false
+
+    track(event, (screenDx, screenDy) => {
+      const width = Math.max(MIN_CARD_SIZE, from.width + Math.round(screenDx / zoom))
+      const height = isImage(from)
+        ? Math.round((width * from.height) / from.width)
+        : Math.max(MIN_CARD_SIZE, from.height + Math.round(screenDy / zoom))
+      edit(id, { width, height }, !recorded)
+      recorded = true
+    })
+  }
+
+  const addText = (at: Point): void => {
+    const node: CanvasNode = {
+      id: newId(),
+      type: 'text',
+      text: '',
+      x: at.x - NEW_TEXT.width / 2,
+      y: at.y - NEW_TEXT.height / 2,
+      ...NEW_TEXT
+    }
+    update((all) => [...all, node])
+    fresh.current = node.id
+    setSelected([node.id])
+    setEditing(node.id)
+  }
+
+  // Wraps a group around the selected cards. Needs two or more, so a group can't be
+  // wrapped again and again around itself.
+  const addGroup = (): void => {
+    const cards = latest.current.filter((node) => selected.includes(node.id))
+    if (cards.length < 2) return
+    const box = bounds(cards)
+    const node: CanvasNode = {
+      id: newId(),
+      type: 'group',
+      label: 'Group',
+      x: box.x - GROUP_PADDING,
+      y: box.y - GROUP_PADDING * 1.5,
+      width: box.width + GROUP_PADDING * 2,
+      height: box.height + GROUP_PADDING * 2.5
+    }
+    update((all) => [...all, node])
+    fresh.current = node.id
+    setSelected([node.id])
+    setEditing(node.id)
+  }
+
+  // Finish typing into a text card or group label. An empty text card is removed.
+  const finishEditing = (id: string, value: string): void => {
+    const node = latest.current.find((candidate) => candidate.id === id)
+    const isFresh = fresh.current === id
+    fresh.current = null
+    setEditing(null)
+    viewport.current?.focus()
+    if (!node) return
+
+    if (node.type === 'text' && !value.trim()) {
+      update((all) => all.filter((candidate) => candidate.id !== id), !isFresh)
+      // A brand new card left empty: drop its creation step too, as if it never was.
+      if (isFresh) history.current.undo.pop()
+      setSelected([])
+    } else if (node.type === 'text' && value !== node.text) {
+      edit(id, { text: value }, !isFresh)
+    } else if (node.type === 'group' && value !== (node.label ?? '')) {
+      edit(id, { label: value || undefined }, !isFresh)
+    }
+  }
+
+  const removeSelected = (): void => {
+    if (selected.length === 0) return
+    // Removes the cards only; image files stay in the garden, and a group's cards
+    // stay where they are.
+    update((all) => all.filter((node) => !selected.includes(node.id)))
+    setSelected([])
   }
 
   // Saves image files next to the board and adds a card for each, cascading from `at`.
-  const addImages = async (files: File[], at: { x: number; y: number }): Promise<void> => {
+  const addImages = async (files: File[], at: Point): Promise<void> => {
     const boardName = seedName(path.split('/').pop() ?? 'board')
     const added: CanvasNode[] = []
     for (const [index, image] of files.entries()) {
@@ -170,21 +464,19 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
       })
     }
     update((all) => [...all, ...added])
-    setSelected(added.at(-1)?.id ?? null)
+    setSelected(added.map((node) => node.id))
   }
 
   const imagesIn = (list: FileList | undefined | null): File[] =>
     [...(list ?? [])].filter((item) => item.type.startsWith('image/'))
 
-  // Paste anywhere while the board is open: the image lands in the middle of the view.
+  // Paste an image anywhere while the board is open: it lands in the middle of the view.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent): void => {
       const files = imagesIn(event.clipboardData?.files)
-      const view = surface.current?.parentElement
-      if (files.length === 0 || !view) return
+      if (files.length === 0 || !viewport.current) return
       event.preventDefault()
-      const rect = view.getBoundingClientRect()
-      const center = toBoard(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      const center = viewCenter()
       addImages(files, {
         x: center.x - NEW_IMAGE_SIZE / 2,
         y: center.y - NEW_IMAGE_SIZE / 2
@@ -194,28 +486,51 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
     return () => document.removeEventListener('paste', onPaste)
   })
 
-  // Focus the board so Delete works straight away.
-  useEffect(() => surface.current?.focus(), [])
+  const onKeyDown = (event: React.KeyboardEvent): void => {
+    const key = event.key.toLowerCase()
+    const command = event.ctrlKey || event.metaKey
+    // preventDefault also stops Electron's own Edit menu from handling these.
+    if (command && key === 'z') {
+      event.preventDefault()
+      travel(event.shiftKey ? 'redo' : 'undo')
+    } else if (command && key === 'y') {
+      event.preventDefault()
+      travel('redo')
+    } else if (command && key === 'a') {
+      event.preventDefault()
+      setSelected(latest.current.map((node) => node.id))
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      removeSelected()
+    } else if (event.key === 'Escape') {
+      setSelected([])
+    } else if (event.key === ' ') {
+      event.preventDefault()
+      setSpaceHeld(true)
+    }
+  }
 
-  const right = Math.max(0, ...nodes.map((node) => node.x + node.width)) - origin.x
-  const bottom = Math.max(0, ...nodes.map((node) => node.y + node.height)) - origin.y
   // Groups sit behind everything else.
   const ordered = [...nodes].sort((a, b) => Number(b.type === 'group') - Number(a.type === 'group'))
 
   return (
     <div
-      ref={surface}
-      className="board"
+      ref={viewport}
+      className={spaceHeld ? 'board panning' : 'board'}
       tabIndex={0}
-      style={{ width: right + ROOM_TO_GROW, height: bottom + ROOM_TO_GROW }}
-      onPointerDown={() => setSelected(null)}
-      onKeyDown={(event) => {
-        if (selected && (event.key === 'Delete' || event.key === 'Backspace')) {
-          // Removes the card only; any image file stays in the garden.
-          update((all) => all.filter((node) => node.id !== selected))
-          setSelected(null)
-        }
+      style={
+        {
+          '--board-x': `${camera.x}px`,
+          '--board-y': `${camera.y}px`,
+          '--board-zoom': camera.zoom
+        } as React.CSSProperties
+      }
+      onPointerDown={startOnEmpty}
+      onDoubleClick={(event) => {
+        if (event.target === event.currentTarget) addText(toBoard(event.clientX, event.clientY))
       }}
+      onKeyDown={onKeyDown}
+      onKeyUp={(event) => event.key === ' ' && setSpaceHeld(false)}
+      onBlur={() => setSpaceHeld(false)}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         const files = imagesIn(event.dataTransfer.files)
@@ -224,44 +539,135 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
         addImages(files, toBoard(event.clientX, event.clientY)).catch(console.error)
       }}
     >
-      {nodes.length === 0 && <p className="board-empty">Drop or paste images here.</p>}
-      {ordered.map((node) => {
-        const isImage = node.type === 'file' && IMAGE_FILE.test(node.file ?? '')
-        return (
+      <div
+        className="board-world"
+        style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}
+      >
+        {ordered.map((node) => (
           <div
             key={node.id}
             className={[
               'card',
               `card-${node.type}`,
-              isImage && 'card-image',
-              node.id === selected && 'selected'
+              isImage(node) && 'card-image',
+              selected.includes(node.id) && 'selected'
             ]
               .filter(Boolean)
               .join(' ')}
-            style={{
-              left: node.x - origin.x,
-              top: node.y - origin.y,
-              width: node.width,
-              height: node.height
+            style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
+            onPointerDown={(event) => startMove(event, node.id)}
+            onDoubleClick={(event) => {
+              event.stopPropagation()
+              if (node.type === 'text' || node.type === 'group') setEditing(node.id)
             }}
-            onPointerDown={(event) => startGesture(event, node.id, 'move')}
           >
-            {isImage ? (
-              <img src={gardenUrl(node.file!)} alt="" draggable={false} />
-            ) : (
-              <div className={node.type === 'text' ? 'card-text' : 'card-label'}>
-                {node.text ?? node.label ?? node.url ?? node.file?.split('/').pop()}
-              </div>
-            )}
-            <div
-              className="card-resize"
-              onPointerDown={(event) => startGesture(event, node.id, 'resize')}
+            <CardContent
+              node={node}
+              editing={editing === node.id}
+              onFinish={(value) => finishEditing(node.id, value)}
             />
+            <div className="card-resize" onPointerDown={(event) => startResize(event, node.id)} />
           </div>
-        )
-      })}
+        ))}
+      </div>
+
+      {marquee && (
+        <div
+          className="board-marquee"
+          style={{
+            left: marquee.x,
+            top: marquee.y,
+            width: marquee.width,
+            height: marquee.height
+          }}
+        />
+      )}
+
+      {nodes.length === 0 && (
+        <p className="board-empty">Drop or paste images, or double-click to write.</p>
+      )}
+
+      <div className="board-toolbar" onPointerDown={(event) => event.stopPropagation()}>
+        <button className="nav-button wide" onClick={() => addText(viewCenter())} title="Add text">
+          Text
+        </button>
+        <button
+          className="nav-button wide"
+          onClick={addGroup}
+          disabled={selected.length < 2}
+          title={
+            selected.length < 2
+              ? 'Select two or more cards to group them (drag a box, or Shift-click)'
+              : 'Group the selected cards'
+          }
+        >
+          Group
+        </button>
+        <span className="board-toolbar-divider" />
+        <button className="nav-button" onClick={() => zoomBy(1 / 1.25)} title="Zoom out">
+          −
+        </button>
+        <span className="board-zoom">{Math.round(camera.zoom * 100)}%</span>
+        <button className="nav-button" onClick={() => zoomBy(1.25)} title="Zoom in">
+          +
+        </button>
+        <button className="nav-button wide" onClick={fit} title="Fit everything in view">
+          Fit
+        </button>
+      </div>
     </div>
   )
+}
+
+interface CardContentProps {
+  node: CanvasNode
+  editing: boolean
+  onFinish: (value: string) => void
+}
+
+function CardContent({ node, editing, onFinish }: CardContentProps): React.JSX.Element {
+  // Typing shouldn't drag the card, and keys like Delete or Ctrl+Z act on the text,
+  // not the board.
+  const typingProps = {
+    autoFocus: true,
+    onPointerDown: (event: React.PointerEvent) => event.stopPropagation(),
+    onDoubleClick: (event: React.MouseEvent) => event.stopPropagation(),
+    onBlur: (event: React.FocusEvent<HTMLTextAreaElement | HTMLInputElement>) =>
+      onFinish(event.currentTarget.value),
+    onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+      event.stopPropagation()
+      if (event.key === 'Escape') event.currentTarget.blur()
+    }
+  }
+
+  if (isImage(node)) return <img src={gardenUrl(node.file!)} alt="" draggable={false} />
+
+  if (node.type === 'text') {
+    return editing ? (
+      <textarea className="card-editor" defaultValue={node.text ?? ''} {...typingProps} />
+    ) : (
+      <div className="card-text">{node.text}</div>
+    )
+  }
+
+  if (node.type === 'group') {
+    return editing ? (
+      <input
+        className="card-group-label editing"
+        defaultValue={node.label ?? ''}
+        placeholder="Group name"
+        {...typingProps}
+        onKeyDown={(event) => {
+          typingProps.onKeyDown(event)
+          if (event.key === 'Enter') event.currentTarget.blur()
+        }}
+      />
+    ) : (
+      <div className="card-group-label">{node.label}</div>
+    )
+  }
+
+  return <div className="card-label">{node.url ?? node.file?.split('/').pop()}</div>
 }
 
 export default BoardEditor
