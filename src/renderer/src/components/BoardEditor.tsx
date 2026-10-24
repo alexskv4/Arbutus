@@ -49,8 +49,8 @@ const NEW_IMAGE_SIZE = 320
 const NEW_TEXT = { width: 260, height: 140 }
 // Space a new group leaves around its cards; more at the top for the label.
 const GROUP_PADDING = 40
-// The gap between cards tidied into a grid: the board's dot spacing.
-const TIDY_GAP = 24
+// How far down and right each pasted or duplicated copy lands from the last.
+const PASTE_STEP = 24
 const MIN_ZOOM = 0.1
 const MAX_ZOOM = 4
 // Space left around the cards when fitting them in view.
@@ -73,6 +73,21 @@ function parse(content: string): CanvasFile | null {
   } catch {
     return null
   }
+}
+
+// Cards copied from a board (copySelected), if that's what `text` is.
+function canvasNodes(text: string): CanvasNode[] | null {
+  const nodes = parse(text)?.nodes
+  if (!nodes?.length) return null
+  const valid = nodes.every(
+    (node) =>
+      typeof node === 'object' &&
+      node !== null &&
+      typeof node.id === 'string' &&
+      typeof node.type === 'string' &&
+      [node.x, node.y, node.width, node.height].every((value) => typeof value === 'number')
+  )
+  return valid ? nodes : null
 }
 
 const newId = (): string => crypto.randomUUID().replace(/-/g, '').slice(0, 16)
@@ -158,6 +173,91 @@ function snapBy(mine: number[], theirs: number[], reach: number): number {
     }
   }
   return best
+}
+
+// Tidying: finding the grid cards were roughly laid out in, and straightening it.
+
+// Which band each box is in along one axis: rows (down, by y) or columns (across,
+// by x), numbered from the top or left. A box joins the band before it when its
+// middle is within half its size (or half the band's typical size, if smaller)
+// of the band's middle.
+function bands<T extends Box>(boxes: T[], axis: 'x' | 'y'): Map<T, number> {
+  const size = (b: Box): number => (axis === 'x' ? b.width : b.height)
+  const middle = (b: Box): number => (axis === 'x' ? b.x : b.y) + size(b) / 2
+  const average = (band: T[], of: (b: Box) => number): number =>
+    band.reduce((sum, b) => sum + of(b), 0) / band.length
+  const index = new Map<T, number>()
+  let band: T[] = []
+  let number = -1
+  for (const box of [...boxes].sort((a, b) => middle(a) - middle(b))) {
+    const reach = band.length > 0 ? Math.min(size(box), average(band, size)) / 2 : 0
+    if (band.length === 0 || Math.abs(middle(box) - average(band, middle)) > reach) {
+      band = []
+      number++
+    }
+    band.push(box)
+    index.set(box, number)
+  }
+  return index
+}
+
+// The average space between neighbouring bands (rows or columns) as laid out now,
+// never less than none. `of` is each box's band.
+function averageGap<T extends Box>(of: Map<T, number>, axis: 'x' | 'y'): number {
+  const start = (b: Box): number => (axis === 'x' ? b.x : b.y)
+  const end = (b: Box): number => start(b) + (axis === 'x' ? b.width : b.height)
+  const count = Math.max(-1, ...of.values()) + 1
+  const gaps: number[] = []
+  for (let band = 0; band + 1 < count; band++) {
+    const here = [...of].filter(([, n]) => n === band).map(([b]) => b)
+    const next = [...of].filter(([, n]) => n === band + 1).map(([b]) => b)
+    if (here.length > 0 && next.length > 0) {
+      gaps.push(Math.min(...next.map(start)) - Math.max(...here.map(end)))
+    }
+  }
+  if (gaps.length === 0) return 0
+  return Math.max(0, Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length))
+}
+
+// Where each box goes to turn a rough grid into an exact one, keeping its shape:
+// the same rows and columns (empty cells stay empty), each column as wide as its
+// widest and each row as tall as its tallest, evenly spaced by the average of the
+// gaps there are now, and starting from the same top-left corner. Boxes sit at
+// the top left of their cell.
+function tidyGrid<T extends Box>(boxes: T[]): Map<T, Point> {
+  const rowOf = bands(boxes, 'y')
+  const columnOf = bands(boxes, 'x')
+  // Two in one cell (one roughly above the other within a row): the one further
+  // right moves into the next column along.
+  for (const row of new Set(rowOf.values())) {
+    let last = -1
+    for (const box of boxes.filter((b) => rowOf.get(b) === row).sort((a, b) => a.x - b.x)) {
+      const column = Math.max(columnOf.get(box)!, last + 1)
+      columnOf.set(box, column)
+      last = column
+    }
+  }
+  const across = averageGap(columnOf, 'x')
+  const down = averageGap(rowOf, 'y')
+  // Where each column and row starts.
+  const starts = (
+    of: Map<T, number>,
+    size: (b: Box) => number,
+    first: number,
+    gap: number
+  ): number[] => {
+    const count = Math.max(...of.values()) + 1
+    const at = [first]
+    for (let band = 0; band + 1 < count; band++) {
+      const sizes = [...of].filter(([, n]) => n === band).map(([b]) => size(b))
+      at.push(at[band] + (sizes.length > 0 ? Math.max(...sizes) + gap : 0))
+    }
+    return at
+  }
+  const box = bounds(boxes)
+  const columnX = starts(columnOf, (b) => b.width, box.x, across)
+  const rowY = starts(rowOf, (b) => b.height, box.y, down)
+  return new Map(boxes.map((b) => [b, { x: columnX[columnOf.get(b)!], y: rowY[rowOf.get(b)!] }]))
 }
 
 // A line drawn across the board where things line up: `at` on one axis, running
@@ -281,6 +381,9 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   // A card just created by Text or Group: finishing its first edit belongs to
   // the same undo step as creating it.
   const fresh = useRef<string | null>(null)
+  // The cards last copied and how many times they've been pasted, so each paste
+  // lands a step on from the one before.
+  const pastes = useRef({ text: '', count: 0 })
   // What's being edited, for handlers that run before a re-render (the `editing`
   // state is for drawing), and whether this edit has made its undo step yet.
   const editingRef = useRef<string | null>(null)
@@ -844,29 +947,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
         to.set(item.id, { x: item.x, y: item.y, width, height })
       }
     } else if (how === 'tidy') {
-      // A grid from the top-left corner, in roughly the order they're in now: rows
-      // top to bottom, each left to right. Columns are as wide as their widest,
-      // rows as tall as their tallest.
-      const columns = Math.ceil(Math.sqrt(items.length))
-      const middleY = (b: Box): number => b.y + b.height / 2
-      const middleX = (b: Box): number => b.x + b.width / 2
-      const byHeight = [...items].sort((a, b) => middleY(a) - middleY(b))
-      const rows: CanvasNode[][] = []
-      for (let i = 0; i < byHeight.length; i += columns) {
-        rows.push(byHeight.slice(i, i + columns).sort((a, b) => middleX(a) - middleX(b)))
-      }
-      const widths = Array.from({ length: columns }, (_, column) =>
-        Math.max(0, ...rows.map((row) => row[column]?.width ?? 0))
-      )
-      let y = box.y
-      for (const row of rows) {
-        let x = box.x
-        row.forEach((item, column) => {
-          to.set(item.id, { x, y, width: item.width, height: item.height })
-          x += widths[column] + TIDY_GAP
-        })
-        y += Math.max(...row.map((item) => item.height)) + TIDY_GAP
-      }
+      // The grid they're roughly in already, made exact.
+      for (const [item, at] of tidyGrid(items)) to.set(item.id, { ...item, ...at })
     } else if (how === 'across' || how === 'down') {
       if (items.length < 3) return
       // Same order as now, the first and last where they are, equal gaps between.
@@ -954,19 +1036,96 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   const imagesIn = (list: FileList | undefined | null): File[] =>
     [...(list ?? [])].filter((item) => item.type.startsWith('image/'))
 
-  // Paste an image anywhere while the board is open: it lands in the middle of the view.
+  // The selection, and everything inside any group in it.
+  const copiedNodes = (): CanvasNode[] => {
+    const groups = latest.current.filter(
+      (node) => selected.includes(node.id) && node.type === 'group'
+    )
+    return latest.current.filter(
+      (node) => selected.includes(node.id) || groups.some((group) => contains(group, node))
+    )
+  }
+
+  // Puts the selection on the clipboard as JSON Canvas, the same as a board file,
+  // so it's readable wherever it's pasted. False if there's nothing to copy.
+  const copySelected = (): boolean => {
+    const copied = copiedNodes()
+    if (copied.length === 0) return false
+    const text = JSON.stringify({ nodes: copied, edges: [] }, null, '\t')
+    navigator.clipboard.writeText(text).catch(console.error)
+    pastes.current = { text, count: 0 }
+    return true
+  }
+
+  // Adds copies of `copied`, `count` steps down and to the right of where they
+  // were, or around the middle of the view if that's off screen. They come in
+  // selected, and a group they land in grows to take them.
+  const addCopies = (copied: CanvasNode[], count: number): void => {
+    const box = bounds(copied)
+    const onScreen: Box = {
+      x: -camera.x / camera.zoom,
+      y: -camera.y / camera.zoom,
+      width: size.width / camera.zoom,
+      height: size.height / camera.zoom
+    }
+    let dx = PASTE_STEP * count
+    let dy = PASTE_STEP * count
+    if (!overlaps(onScreen, { ...box, x: box.x + dx, y: box.y + dy })) {
+      const centre = viewCenter()
+      dx = Math.round(centre.x - box.width / 2 - box.x) + PASTE_STEP * (count - 1)
+      dy = Math.round(centre.y - box.height / 2 - box.y) + PASTE_STEP * (count - 1)
+    }
+    const copies = copied.map((node) => ({ ...node, id: newId(), x: node.x + dx, y: node.y + dy }))
+    stopEditing()
+    update((all) => growGroups([...all, ...copies], new Set(copies.map((node) => node.id))))
+    setSelected(copies.map((node) => node.id))
+  }
+
+  const duplicateSelected = (): void => {
+    const copied = copiedNodes()
+    if (copied.length > 0) addCopies(copied, 1)
+  }
+
+  // Pasting while the board is open: copied cards come back as copies; an image
+  // lands in the middle of the view; other text becomes a new text card there.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent): void => {
       // Already handled: an image pasted into a text card being edited goes in the card.
-      if (event.defaultPrevented) return
-      const files = imagesIn(event.clipboardData?.files)
-      if (files.length === 0 || !viewport.current) return
-      event.preventDefault()
+      if (event.defaultPrevented || !viewport.current) return
+      // Typing somewhere, like a group's name: that's where the paste goes.
+      const target = event.target as HTMLElement
+      if (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName)) return
       const center = viewCenter()
-      addImages(files, {
-        x: center.x - NEW_IMAGE_SIZE / 2,
-        y: center.y - NEW_IMAGE_SIZE / 2
-      }).catch(console.error)
+      const files = imagesIn(event.clipboardData?.files)
+      if (files.length > 0) {
+        event.preventDefault()
+        addImages(files, {
+          x: center.x - NEW_IMAGE_SIZE / 2,
+          y: center.y - NEW_IMAGE_SIZE / 2
+        }).catch(console.error)
+        return
+      }
+      const text = event.clipboardData?.getData('text/plain') ?? ''
+      if (!text.trim()) return
+      event.preventDefault()
+      const copied = canvasNodes(text)
+      if (copied) {
+        // Pasting the same cards again steps each copy on from the last.
+        if (pastes.current.text !== text) pastes.current = { text, count: 0 }
+        addCopies(copied, ++pastes.current.count)
+        return
+      }
+      const card: CanvasNode = {
+        id: newId(),
+        type: 'text',
+        text,
+        x: Math.round(center.x - NEW_TEXT.width / 2),
+        y: Math.round(center.y - NEW_TEXT.height / 2),
+        ...NEW_TEXT
+      }
+      stopEditing()
+      update((all) => growGroups([...all, card], new Set([card.id])))
+      setSelected([card.id])
     }
     document.addEventListener('paste', onPaste)
     return () => document.removeEventListener('paste', onPaste)
@@ -985,6 +1144,19 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     } else if (command && key === 'a') {
       event.preventDefault()
       setSelected(latest.current.map((node) => node.id))
+    } else if (command && key === 'c') {
+      if (copySelected()) event.preventDefault()
+    } else if (command && key === 'x') {
+      // Takes away just what was copied: unlike Delete, a group goes with its cards.
+      const copied = new Set(copiedNodes().map((node) => node.id))
+      if (copySelected()) {
+        event.preventDefault()
+        update((all) => all.filter((node) => !copied.has(node.id)))
+        setSelected([])
+      }
+    } else if (command && key === 'd') {
+      event.preventDefault()
+      duplicateSelected()
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       removeSelected()
     } else if (event.key === 'Escape') {
@@ -1154,6 +1326,14 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
             title="Select mode: drag a box or tap cards to select several (Ctrl does this too)"
           >
             Select
+          </button>
+          <button
+            className="nav-button wide"
+            onClick={duplicateSelected}
+            disabled={selected.length === 0}
+            title="Duplicate the selected cards (Ctrl+D). Ctrl+C and Ctrl+V copy and paste them."
+          >
+            Duplicate
           </button>
           <button
             className="nav-button wide"
