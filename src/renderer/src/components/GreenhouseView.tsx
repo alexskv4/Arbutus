@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FoundTask, TreeNode } from '../../../shared/types'
 import { messageOf } from '../errors'
+import { useFlip } from '../flip'
 import {
   addDays,
   daysBetween,
@@ -61,6 +62,9 @@ const STAGE_NAMES = ['Sprout', 'Seedling', 'Young plant', 'Grown', 'Flowering']
 const CALENDAR_WEEKS = 18
 // Tasks due within this many days show under "Coming up".
 const COMING_UP_DAYS = 7
+// How long a task just ticked waits to be struck through: until it's glided to its
+// place among the done ones (flip.ts: GLIDE).
+const STRIKE_DELAY = 380
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -101,6 +105,18 @@ interface TaskItem {
   done?: boolean
 }
 
+// Each task with a key made of its note and title (and which one of that name it
+// is, for tasks that share one).
+function taskKeys(tasks: TaskItem[]): { task: TaskItem; key: string }[] {
+  const seen = new Map<string, number>()
+  return tasks.map((task) => {
+    const base = `${task.found.path}\n${task.title}`
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    return { task, key: `${base}\n${n}` }
+  })
+}
+
 function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React.JSX.Element {
   const [day, setDay] = useState(todayIs)
   // Each habit note's text, by path.
@@ -116,6 +132,10 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
   >(null)
   // The habit just watered, for a moment, so its plant can perk up.
   const [justWatered, setJustWatered] = useState<string | null>(null)
+  // The keys (taskKeys) of tasks just ticked, until their notes are saved.
+  const [ticking, setTicking] = useState<ReadonlySet<string>>(new Set())
+  const taskLists = useRef<HTMLDivElement>(null)
+  useFlip(taskLists)
 
   useEffect(() => {
     if (!justWatered) return
@@ -144,9 +164,7 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
     }
   }, [paths])
 
-  const loadTasks = (): void => {
-    window.api.findTasks().then(setFound).catch(console.error)
-  }
+  const loadTasks = (): Promise<void> => window.api.findTasks().then(setFound).catch(console.error)
   useEffect(() => {
     window.api.findTasks().then(setFound).catch(console.error)
   }, [])
@@ -232,7 +250,7 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
     } catch (error) {
       setNotice(messageOf(error))
     }
-    loadTasks()
+    await loadTasks()
   }
 
   // Changes a task's line in its note into `change`'s lines (none to remove it).
@@ -244,8 +262,31 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
 
   // Ticks a task off in its note (a recurring one gets its next one added), or
   // unticks one ticked off today (taking that next one out again).
-  const complete = (task: TaskItem): Promise<void> =>
-    task.done ? changeNote(task, uncompleteAt) : changeTask(task, (line) => completeLine(line, day))
+  // A task being ticked shows ticked, and glides down among the done ones, straight
+  // away, while its note is saved.
+  const complete = async (task: TaskItem, key: string): Promise<void> => {
+    if (task.done) return changeNote(task, uncompleteAt)
+    if (ticking.has(key)) return
+    setTicking((current) => new Set(current).add(key))
+    await changeTask(task, (line) => completeLine(line, day))
+    setTicking((current) => {
+      const rest = new Set(current)
+      rest.delete(key)
+      return rest
+    })
+  }
+
+  // Keys for the task rows that stay with a task through being ticked off, and
+  // from one list to another, so its row glides rather than jumps (flip.ts). Done
+  // ones are counted first: the ticked row is the one that moves.
+  // One being ticked counts as done already.
+  const keyed = taskKeys([...doneToday, ...dueTasks, ...comingUp])
+  const isDone = ({ task, key }: { task: TaskItem; key: string }): boolean =>
+    !!task.done || ticking.has(key)
+  const today = keyed
+    .filter((row) => row.task.due <= day || isDone(row))
+    .sort((a, b) => Number(isDone(a)) - Number(isDone(b)))
+  const upcoming = keyed.filter((row) => !isDone(row) && row.task.due > day)
 
   // The notes a new task could go in: a "Tasks" note first (made if need be),
   // then every other note, apart from the habits.
@@ -419,18 +460,20 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
           </section>
         )}
 
-        {(dueTasks.length > 0 || doneToday.length > 0 || comingUp.length > 0) && (
-          <div className="greenhouse-tasks">
-            {(dueTasks.length > 0 || doneToday.length > 0) && (
+        {(today.length > 0 || upcoming.length > 0) && (
+          <div className="greenhouse-tasks" ref={taskLists}>
+            {today.length > 0 && (
               <section className="greenhouse-section">
                 <h2>To do today</h2>
                 <ul className="greenhouse-list">
-                  {[...dueTasks, ...doneToday].map((task) => (
+                  {today.map(({ task, key }) => (
                     <TaskRow
-                      key={`${task.found.path}:${task.found.line}`}
+                      key={key}
+                      flip={key}
                       task={task}
                       on={day}
-                      onComplete={complete}
+                      ticking={ticking.has(key)}
+                      onComplete={(ticked) => complete(ticked, key)}
                       onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
                       onOpen={onOpen}
                     />
@@ -439,16 +482,18 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
               </section>
             )}
 
-            {comingUp.length > 0 && (
+            {upcoming.length > 0 && (
               <section className="greenhouse-section">
                 <h2>Coming up</h2>
                 <ul className="greenhouse-list">
-                  {comingUp.map((task) => (
+                  {upcoming.map(({ task, key }) => (
                     <TaskRow
-                      key={`${task.found.path}:${task.found.line}`}
+                      key={key}
+                      flip={key}
                       task={task}
                       on={day}
-                      onComplete={complete}
+                      ticking={ticking.has(key)}
+                      onComplete={(ticked) => complete(ticked, key)}
                       onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
                       onOpen={onOpen}
                     />
@@ -492,40 +537,76 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
 
 interface TaskRowProps {
   task: TaskItem
+  // Its key for gliding about (flip.ts).
+  flip: string
   on: Day
+  // Just ticked, and not saved yet: it shows ticked already.
+  ticking: boolean
   onComplete: (task: TaskItem) => void
   // Opens the task dialog to change it.
   onEdit: (task: TaskItem) => void
   onOpen: (path: string) => void
 }
 
-function TaskRow({ task, on, onComplete, onEdit, onOpen }: TaskRowProps): React.JSX.Element {
-  const late = task.done ? 0 : daysBetween(task.due, on)
+function TaskRow({
+  task,
+  flip,
+  on,
+  ticking,
+  onComplete,
+  onEdit,
+  onOpen
+}: TaskRowProps): React.JSX.Element {
+  const done = !!task.done || ticking
+  const late = done ? 0 : daysBetween(task.due, on)
+
+  // Once it's ticked, the title greys and is struck through, after it's glided to
+  // its place among the done ones. Animated here rather than by a CSS transition,
+  // which would be lost when the row is moved. A row that's new but was just
+  // ticked (from "Coming up") counts as just done too.
+  const name = useRef<HTMLButtonElement>(null)
+  const wasDone = useRef(done && !ticking)
+  useLayoutEffect(() => {
+    const button = name.current
+    const title = button?.firstElementChild
+    const justDone = done && !wasDone.current
+    wasDone.current = done
+    if (!justDone || !button || !title) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const after = { delay: STRIKE_DELAY, fill: 'backwards' as const, easing: 'ease-out' }
+    // From the colour of a task not done (the row's).
+    const color = getComputedStyle(button.parentElement ?? button).color
+    button.animate([{ color }, {}], { ...after, duration: 250 })
+    title.animate([{ backgroundSize: '0 1.5px' }, { backgroundSize: '100% 1.5px' }], {
+      ...after,
+      duration: 300
+    })
+  }, [done])
+
   const note = (task.found.path.split('/').pop() ?? '').replace(/\.md$/i, '')
-  const title = task.title || '(untitled task)'
   return (
-    <li className={task.done ? 'done' : late > 0 ? 'late' : undefined}>
+    <li data-flip={flip} className={done ? 'done' : late > 0 ? 'late' : undefined}>
       <button
         className="greenhouse-check"
         role="checkbox"
-        aria-checked={!!task.done}
+        aria-checked={done}
         aria-label={`Done: ${task.title}`}
         title={task.done ? 'Not done after all' : undefined}
         onClick={() => onComplete(task)}
       />
-      {task.done ? (
-        <span className="greenhouse-item-name">{title}</span>
-      ) : (
-        <button
-          className="greenhouse-item-name"
-          title="Change the date or how often it repeats"
-          onClick={() => onEdit(task)}
-        >
-          {title}
-        </button>
-      )}
+      {/* Always a button, even once done, so the strike-through can draw itself
+          across the same element. */}
+      <button
+        ref={name}
+        className="greenhouse-item-name"
+        title={done ? undefined : 'Change the date or how often it repeats'}
+        tabIndex={done ? -1 : undefined}
+        onClick={done ? undefined : () => onEdit(task)}
+      >
+        <span className="greenhouse-item-title">{task.title || '(untitled task)'}</span>
+      </button>
       <span className="greenhouse-item-detail">
-        {task.done ? 'Done today' : late > 0 ? `${plural(late, 'day')} late` : when(task.due, on)}
+        {done ? 'Done today' : late > 0 ? `${plural(late, 'day')} late` : when(task.due, on)}
         {task.repeat && ` · ↻ ${task.repeat}`}
         {' · '}
         <button className="greenhouse-note-link" onClick={() => onOpen(task.found.path)}>

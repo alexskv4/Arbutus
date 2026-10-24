@@ -1871,19 +1871,25 @@ html.retiling::view-transition-new(root) {
   border-color: var(--task-checked-background);
 }
 
-/* The same tick as the editor's (.cm-task-box). */
-.greenhouse-check[aria-checked='true']::after {
+/* The same tick as the editor's (.cm-task-box). Always there, just shrunk away
+   until the box is ticked, so it can pop in (and out again). */
+.greenhouse-check::after {
   content: '';
   position: absolute;
   inset: 3px;
   background: var(--task-check);
   mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3.5 8.3L6.6 11.5L12.5 4.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>")
     center / 100% 100% no-repeat;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 120ms ease-out,
+    transform 260ms cubic-bezier(0.3, 1.5, 0.6, 1);
 }
 
-.greenhouse-list li.done .greenhouse-item-name {
-  color: var(--editor-task-done);
-  text-decoration: line-through;
+.greenhouse-check[aria-checked='true']::after {
+  opacity: 1;
+  transform: none;
 }
 
 .greenhouse-item-name {
@@ -1891,6 +1897,29 @@ html.retiling::view-transition-new(root) {
   text-align: left;
   overflow-wrap: anywhere;
   font-weight: 500;
+}
+
+/* The strike-through: a line across the title (on every line of it, if it wraps).
+   Drawn in, left to right, once a task just ticked has got to its place
+   (GreenhouseView's TaskRow). */
+.greenhouse-item-title {
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0 1.5px;
+  box-decoration-break: clone;
+}
+
+.greenhouse-list li.done .greenhouse-item-name {
+  color: var(--editor-task-done);
+  cursor: default;
+}
+
+.greenhouse-list li.done .greenhouse-item-title {
+  background-size: 100% 1.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .greenhouse-check::after {
+    transition: none;
+  }
 }
 
 .greenhouse-item-detail {
