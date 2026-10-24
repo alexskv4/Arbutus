@@ -278,14 +278,36 @@ button {
   overflow-y: auto;
 }
 
+/* The nav bar is the window's top bar too: drag it to move the window. Its height
+   matches the window's own buttons (TITLE_BAR_HEIGHT in main/index.ts), which sit
+   over its right-hand end, so it leaves room for them there. */
 .navbar {
   display: flex;
   align-items: center;
   gap: 4px;
+  height: 45px;
+  flex-shrink: 0;
   padding: var(--nav-padding);
+  padding-right: calc(16px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   border-bottom: 1px solid var(--nav-border);
   font-size: var(--nav-font-size);
   user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* What can be clicked in a top bar, or floats over one, isn't for dragging. */
+.navbar button,
+.navbar .plant,
+.garden-header button,
+.settings-backdrop,
+.item-menu,
+.seed-rename {
+  -webkit-app-region: no-drag;
+}
+
+/* The top of the sidebar, beside the nav bar, moves the window too. */
+.garden-header {
+  -webkit-app-region: drag;
 }
 
 .nav-button {

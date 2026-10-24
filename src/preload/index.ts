@@ -12,7 +12,9 @@ const api: GardenApi = {
   attach: (folder, fileName, data) => ipcRenderer.invoke('garden:attach', folder, fileName, data),
   rename: (path, name) => ipcRenderer.invoke('garden:rename', path, name),
   move: (path, toFolder) => ipcRenderer.invoke('garden:move', path, toFolder),
-  trash: (path) => ipcRenderer.invoke('garden:trash', path)
+  trash: (path) => ipcRenderer.invoke('garden:trash', path),
+  setTitleBarColors: (color, symbolColor) =>
+    ipcRenderer.send('window:title-bar', color, symbolColor)
 }
 
 if (process.contextIsolated) {

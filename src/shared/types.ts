@@ -29,4 +29,7 @@ export interface GardenApi {
   move: (path: string, toFolder: string) => Promise<string>
   // To the Recycle Bin.
   trash: (path: string) => Promise<void>
+  // Colours the window's own buttons (minimise, maximise, close) to match the
+  // theme: the bar behind them, and the symbols.
+  setTitleBarColors: (color: string, symbolColor: string) => void
 }

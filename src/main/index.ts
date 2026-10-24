@@ -1,10 +1,17 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerGardenHandlers, registerGardenScheme } from './garden'
 
 registerGardenScheme()
+
+// The app draws its own top bar (the nav bar), in the theme's colours. On Windows
+// and Linux the window's own buttons sit over its right-hand end, coloured to
+// match by the page (window:title-bar). macOS keeps its usual title bar.
+const OWN_TITLE_BAR = process.platform !== 'darwin'
+// The nav bar's height, without its bottom border.
+const TITLE_BAR_HEIGHT = 44
 
 function createWindow(): void {
   // Create the browser window.
@@ -13,7 +20,13 @@ function createWindow(): void {
     height: 800,
     show: false,
     autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
+    ...(process.platform !== 'darwin' ? { icon } : {}),
+    ...(OWN_TITLE_BAR
+      ? {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: { color: '#1b1b1f', symbolColor: '#e8e3cf', height: TITLE_BAR_HEIGHT }
+        }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -55,6 +68,12 @@ app.whenReady().then(() => {
   })
 
   registerGardenHandlers()
+
+  // The page tells us its theme's colours for the window's buttons.
+  ipcMain.on('window:title-bar', (event, color: unknown, symbolColor: unknown) => {
+    if (!OWN_TITLE_BAR || typeof color !== 'string' || typeof symbolColor !== 'string') return
+    BrowserWindow.fromWebContents(event.sender)?.setTitleBarOverlay({ color, symbolColor })
+  })
 
   createWindow()
 

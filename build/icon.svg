@@ -1,0 +1,11 @@
+<!-- The app icon: the Arborist theme's pine, on a forest tile. The source for
+     build/icon.png, .ico and .icns and resources/icon.png (npm run icons). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <rect width="24" height="24" rx="5" fill="#182a1e"/>
+  <rect x="0.5" y="0.5" width="23" height="23" rx="4.5" fill="none" stroke="#4a3523"/>
+  <g transform="translate(2 2.4)">
+    <rect x="9" y="16" width="2" height="3.4" fill="#8a6038"/>
+    <path d="M10 1L15 7.5H12.6L16.5 12.5H13.4L17.5 17.5H2.5L6.6 12.5H3.5L7.4 7.5H5Z" fill="#4f8f55"/>
+    <path d="M10 1L15 7.5H12.6L16.5 12.5H13.4L17.5 17.5H10Z" fill="#3d7845"/>
+  </g>
+</svg>

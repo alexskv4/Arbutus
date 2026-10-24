@@ -28,4 +28,14 @@ export function savedTheme(): string {
 export function applyTheme(id: string): void {
   document.documentElement.dataset.theme = id
   localStorage.setItem(THEME_KEY, id)
+  // Once the new colours are in effect.
+  requestAnimationFrame(colourWindowButtons)
+}
+
+// The window's own buttons sit on the top bar, so they take its colours: the
+// page's background behind them, and the nav bar's text for their symbols.
+function colourWindowButtons(): void {
+  const background = getComputedStyle(document.body).backgroundColor
+  const text = getComputedStyle(document.documentElement).getPropertyValue('--nav-text-current')
+  window.api.setTitleBarColors(background, text.trim())
 }
