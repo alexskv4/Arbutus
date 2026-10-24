@@ -4,6 +4,7 @@ import { zoomAround, type Camera } from '../camera'
 import type { GardenAccess } from '../editor/links'
 import { folderOf, gardenUrl, seedName } from '../files'
 import { CardMarkdown, CardTextEditor } from './CardText'
+import { THUMBNAIL_WIDTH, thumbnail } from '../thumbnails'
 import { useAutosave } from '../useAutosave'
 
 // A card on a board, as stored in JSON Canvas (jsoncanvas.org). Fields this editor
@@ -51,6 +52,9 @@ const MIN_ZOOM = 0.1
 const MAX_ZOOM = 4
 // Space left around the cards when fitting them in view.
 const FIT_MARGIN = 48
+// Images this far outside the view (as a share of its size) count as in view, so
+// they're already sharp when panned to.
+const VIEW_MARGIN = 0.25
 // How many steps Ctrl+Z can go back.
 const HISTORY_LIMIT = 200
 
@@ -192,6 +196,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   // The text card or group label being typed into.
   const [editing, setEditing] = useState<string | null>(null)
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 })
+  // The board's size on screen, for knowing which cards are in view.
+  const [size, setSize] = useState({ width: 0, height: 0 })
   // The selection box being dragged out, in viewport pixels.
   const [marquee, setMarquee] = useState<Box | null>(null)
   // Empty space is being dragged to pan (shows the grabbing cursor).
@@ -291,6 +297,23 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     setCamera((current) =>
       zoomAround(current, clampZoom(current.zoom * factor), rect.width / 2, rect.height / 2)
     )
+  }
+
+  useLayoutEffect(() => {
+    const element = viewport.current!
+    const observer = new ResizeObserver(() =>
+      setSize({ width: element.clientWidth, height: element.clientHeight })
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  // The part of the board on screen, plus a margin, in board coordinates.
+  const view: Box = {
+    x: (-camera.x - size.width * VIEW_MARGIN) / camera.zoom,
+    y: (-camera.y - size.height * VIEW_MARGIN) / camera.zoom,
+    width: (size.width * (1 + 2 * VIEW_MARGIN)) / camera.zoom,
+    height: (size.height * (1 + 2 * VIEW_MARGIN)) / camera.zoom
   }
 
   // Open with every card in view, and focused so keys work straight away.
@@ -798,6 +821,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
             <CardContent
               node={node}
               editing={editing === node.id}
+              zoom={camera.zoom}
+              inView={overlaps(view, node)}
               onType={(fields) => typed(node.id, fields)}
               onDone={stopEditing}
               boardPath={path}
@@ -899,6 +924,10 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
 interface CardContentProps {
   node: CanvasNode
   editing: boolean
+  // The board's zoom and whether the card is on screen (near enough), so images
+  // know whether they need to be full size.
+  zoom: number
+  inView: boolean
   // While editing: each change as it's typed, then done (Escape, Enter, or focus
   // leaving the board). The board ends editing itself when you click elsewhere.
   onType: (fields: Partial<CanvasNode>) => void
@@ -912,13 +941,19 @@ interface CardContentProps {
 function CardContent({
   node,
   editing,
+  zoom,
+  inView,
   onType,
   onDone,
   boardPath,
   garden,
   onToggleTask
 }: CardContentProps): React.JSX.Element {
-  if (isImage(node)) return <img src={gardenUrl(node.file!)} alt="" draggable={false} />
+  if (isImage(node)) {
+    // Full size only on screen, and drawn wider than the small copy.
+    const full = inView && node.width * zoom * window.devicePixelRatio > THUMBNAIL_WIDTH
+    return <BoardImage file={node.file!} full={full} />
+  }
 
   if (node.type === 'text') {
     return editing ? (
@@ -963,6 +998,44 @@ function CardContent({
   }
 
   return <div className="card-label">{node.url ?? node.file?.split('/').pop()}</div>
+}
+
+// An image card: a small copy (thumbnails.ts) unless `full`, when it's on screen
+// and zoomed in far enough to see the difference. The full image is swapped in
+// only once it's decoded, so zooming in never flashes an empty card.
+function BoardImage({ file, full: wantFull }: { file: string; full: boolean }): React.JSX.Element {
+  const url = gardenUrl(file)
+  const [small, setSmall] = useState<{ url: string; src: string } | null>(null)
+  const [fullReady, setFullReady] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    thumbnail(url).then((src) => live && setSmall({ url, src }))
+    return () => {
+      live = false
+    }
+  }, [url])
+
+  useEffect(() => {
+    if (!wantFull) return
+    let live = true
+    const image = new Image()
+    image.src = url
+    image.decode().then(
+      () => live && setFullReady(url),
+      () => live && setFullReady(url) // Let the <img> show whatever went wrong.
+    )
+    // Zoomed out or off screen: back to the small copy, stopping a load still under
+    // way, and letting the full image go. Coming back decodes it afresh first.
+    return () => {
+      live = false
+      image.src = ''
+      setFullReady(null)
+    }
+  }, [url, wantFull])
+
+  const src = wantFull && fullReady === url ? url : small?.url === url ? small.src : null
+  return src ? <img src={src} alt="" draggable={false} /> : <></>
 }
 
 export default BoardEditor

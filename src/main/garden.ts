@@ -111,10 +111,14 @@ async function move(from: string, to: string): Promise<string> {
 
 // garden://file/<path> serves a file from the open garden, so notes can show their
 // images without the renderer being allowed to load arbitrary files. Must be
-// called before the app is ready.
+// called before the app is ready. CORS is on so the page can also read images
+// (to make small copies of big ones: thumbnails.ts).
 export function registerGardenScheme(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: 'garden', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+    {
+      scheme: 'garden',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+    }
   ])
 }
 
@@ -201,10 +205,14 @@ export function registerGardenHandlers(): void {
     return shell.trashItem(resolveInGarden(path))
   })
 
-  protocol.handle('garden', (request) => {
+  protocol.handle('garden', async (request) => {
     try {
       const path = decodeURIComponent(new URL(request.url).pathname).replace(/^\//, '')
-      return net.fetch(pathToFileURL(resolveInGarden(path)).toString())
+      const file = await net.fetch(pathToFileURL(resolveInGarden(path)).toString())
+      // The app's own page is the only one that ever loads these.
+      const headers = new Headers(file.headers)
+      headers.set('Access-Control-Allow-Origin', '*')
+      return new Response(file.body, { status: file.status, headers })
     } catch {
       return new Response('Not found', { status: 404 })
     }

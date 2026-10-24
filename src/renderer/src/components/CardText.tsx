@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorView, keymap, tooltips } from '@codemirror/view'
@@ -29,6 +29,13 @@ export function CardMarkdown({
   garden,
   onToggleTask
 }: CardMarkdownProps): React.JSX.Element {
+  // The board redraws every card on each step of a pan or zoom. Parsing markdown
+  // is the slow part, so it's done again only when the text (or what links point
+  // at) changes. The latest toggle is read through a ref so it doesn't count.
+  const toggle = useRef(onToggleTask)
+  useLayoutEffect(() => {
+    toggle.current = onToggleTask
+  })
   const components = useMemo<Components>(
     () => ({
       // A span, not <a>: a plain click selects or drags the card, Ctrl+click follows.
@@ -75,22 +82,26 @@ export function CardMarkdown({
               role="checkbox"
               aria-checked={checked}
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={() => onToggleTask(offset)}
+              onClick={() => toggle.current(offset)}
             />
             {children}
           </li>
         )
       }
     }),
-    [boardPath, garden, onToggleTask]
+    [boardPath, garden]
   )
 
-  return (
-    <div className="card-markdown">
-      <Markdown remarkPlugins={[remarkGfm]} components={components}>
-        {text}
-      </Markdown>
-    </div>
+  // The same element each time lets React skip the whole card.
+  return useMemo(
+    () => (
+      <div className="card-markdown">
+        <Markdown remarkPlugins={[remarkGfm]} components={components}>
+          {text}
+        </Markdown>
+      </div>
+    ),
+    [text, components]
   )
 }
 
