@@ -20,7 +20,8 @@
   --plot-border-hover: var(--ev-c-gray-1);
   --plot-label: var(--ev-c-text-3);
   --plot-label-size: 12px;
-  --plot-label-hover: var(--ev-c-text-1);
+  --drop-target-background: rgba(255, 255, 255, 0.08);
+  --drop-target-border: var(--ev-c-text-2);
   /* An image drawn around the plot's edge instead of the line (border-image syntax,
      drawn at --plot-border-width). Arborist uses it for fences. */
   --plot-border-image: none;
@@ -672,9 +673,163 @@ html.retiling::view-transition-new(root) {
   letter-spacing: 0.04em;
 }
 
-.plot-name:hover {
-  color: var(--plot-label-hover);
-  text-decoration: underline;
+/* Renaming a plot: its name becomes a text box in the same place. */
+.plot-name.editing {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 2px 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  outline: none;
+  background: var(--input-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--plot-label-size);
+  user-select: text;
+}
+
+/* Where a dragged seed or plot would land (GardenView): the plot, or the whole view
+   for "this plot" when over empty space. */
+.plot.drop-target,
+.plot.drop-target:hover {
+  background: var(--drop-target-background);
+  border-color: var(--drop-target-border);
+  /* A ring outside the edge, so it shows around fences (border images) too. */
+  box-shadow: 0 0 0 2px var(--drop-target-border);
+}
+
+.garden-view.drop-target {
+  box-shadow: inset 0 0 0 2px var(--drop-target-border);
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 30;
+  transform: translate(12px, 12px);
+  padding: var(--seed-label-padding);
+  border: 1px solid var(--seed-label-border);
+  border-radius: var(--seed-label-radius);
+  background: var(--seed-label-background);
+  color: var(--seed-label-text);
+  font-size: var(--seed-label-font-size);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--panel-shadow);
+}
+
+/* Renaming a seed: a small box where its menu was. */
+.seed-rename {
+  position: fixed;
+  z-index: 30;
+  width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  outline: none;
+  background: var(--input-background);
+  color: var(--color-text);
+  font: inherit;
+  box-shadow: var(--panel-shadow);
+}
+
+/* The right-click menu for a seed or plot. */
+.item-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  font-size: 14px;
+}
+
+.item-menu-title {
+  padding: 4px 10px 6px;
+  overflow: hidden;
+  color: var(--ev-c-text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-menu button {
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.item-menu button:hover {
+  background: var(--ev-c-gray-3);
+}
+
+.item-menu button.danger {
+  color: var(--error-text);
+}
+
+/* A small question, like "move this plot to the Recycle Bin?" (on .settings-backdrop). */
+.dialog {
+  width: min(420px, 100%);
+  padding: 20px 22px 16px;
+  border: 1px solid var(--panel-border);
+  border-radius: calc(var(--panel-radius) * 1.5);
+  background: var(--color-background);
+  box-shadow: var(--panel-shadow);
+}
+
+.dialog h2 {
+  margin-bottom: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dialog p {
+  color: var(--ev-c-text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.dialog-button {
+  padding: 6px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+}
+
+.dialog-button:hover,
+.dialog-button:focus-visible {
+  background: var(--color-background-mute);
+  outline: none;
+}
+
+.dialog-button.danger {
+  border-color: var(--error-text);
+  color: var(--error-text);
+}
+
+/* Why a move or rename didn't happen, for a few seconds. */
+.garden-problem {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  color: var(--error-text);
+  box-shadow: var(--panel-shadow);
+  font-size: 14px;
 }
 
 /* GardenView gives each bed a width from its contents, so it wraps the same

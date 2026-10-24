@@ -23,4 +23,10 @@ export interface GardenApi {
   // Saves an image into `folder` (next to a note). Never overwrites: a clashing
   // name gets -1, -2... Resolves to the saved image's path.
   attach: (folder: string, fileName: string, data: Uint8Array) => Promise<string>
+  // Rename or move a seed or plot, updating every link that pointed at it. Never
+  // overwrites. Resolves to its new path.
+  rename: (path: string, name: string) => Promise<string>
+  move: (path: string, toFolder: string) => Promise<string>
+  // To the Recycle Bin.
+  trash: (path: string) => Promise<void>
 }

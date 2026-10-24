@@ -9,7 +9,10 @@ const api: GardenApi = {
   readFile: (path) => ipcRenderer.invoke('garden:read', path),
   writeFile: (path, content) => ipcRenderer.invoke('garden:write', path, content),
   plant: (folder, kind, name) => ipcRenderer.invoke('garden:plant', folder, kind, name),
-  attach: (folder, fileName, data) => ipcRenderer.invoke('garden:attach', folder, fileName, data)
+  attach: (folder, fileName, data) => ipcRenderer.invoke('garden:attach', folder, fileName, data),
+  rename: (path, name) => ipcRenderer.invoke('garden:rename', path, name),
+  move: (path, toFolder) => ipcRenderer.invoke('garden:move', path, toFolder),
+  trash: (path) => ipcRenderer.invoke('garden:trash', path)
 }
 
 if (process.contextIsolated) {

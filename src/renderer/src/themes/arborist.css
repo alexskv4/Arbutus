@@ -25,7 +25,8 @@
   --plot-background: rgba(74, 52, 30, 0.22);
   --plot-background-hover: rgba(104, 76, 42, 0.34);
   --plot-label: #c9a676;
-  --plot-label-hover: #ecca95;
+  --drop-target-background: rgba(156, 194, 122, 0.16);
+  --drop-target-border: #9cc27a;
 
   /* Seeds: trees. Pine, oak, birch and shrub, picked per seed from its path. */
   --seed-size: 18px;

@@ -1,8 +1,9 @@
-import { app, dialog, ipcMain, net, protocol } from 'electron'
+import { app, dialog, ipcMain, net, protocol, shell } from 'electron'
 import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
 import type { TreeNode } from '../shared/types'
+import { relocate } from './reorganize'
 
 let gardenRoot: string | null = null
 
@@ -99,6 +100,15 @@ async function attach(folder: string, fileName: string, data: Uint8Array): Promi
   }
 }
 
+async function move(from: string, to: string): Promise<string> {
+  if (!from) throw new Error("The garden itself can't be moved.")
+  // Both ends must be inside the garden.
+  resolveInGarden(from)
+  resolveInGarden(to)
+  await relocate(resolveInGarden('.'), from, to)
+  return to
+}
+
 // garden://file/<path> serves a file from the open garden, so notes can show their
 // images without the renderer being allowed to load arbitrary files. Must be
 // called before the app is ready.
@@ -170,6 +180,26 @@ export function registerGardenHandlers(): void {
   ipcMain.handle('garden:attach', (_event, folder: string, fileName: string, data: Uint8Array) =>
     attach(folder, fileName, data)
   )
+
+  // Renaming keeps a seed's .md / .canvas, and moving keeps the name. Both update
+  // links to what moved (reorganize.ts), and resolve to the new path.
+  ipcMain.handle('garden:rename', async (_event, path: string, name: string) => {
+    const extension = path.match(/\.(md|canvas)$/i)?.[0] ?? ''
+    const base = checkName(name).replace(new RegExp(`\\${extension || '.'}$`, 'i'), '')
+    const folder = path.split('/').slice(0, -1).join('/')
+    const to = (folder ? folder + '/' : '') + base + extension
+    return move(path, to)
+  })
+
+  ipcMain.handle('garden:move', (_event, path: string, toFolder: string) =>
+    move(path, (toFolder ? toFolder + '/' : '') + path.split('/').pop())
+  )
+
+  // To the Recycle Bin, never deleted outright.
+  ipcMain.handle('garden:trash', (_event, path: string) => {
+    if (!path) throw new Error("The garden itself can't be thrown away.")
+    return shell.trashItem(resolveInGarden(path))
+  })
 
   protocol.handle('garden', (request) => {
     try {

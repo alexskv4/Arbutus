@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { TreeNode } from '../../../shared/types'
 import { IDENTITY, zoomAround, type Camera } from '../camera'
+import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName } from '../files'
 
@@ -88,7 +89,63 @@ interface GardenViewProps {
   // The free camera zoomed far into a plot, or far back out of this one.
   onDive: (path: string) => void
   onClimb: () => void
+  // Reorganising. Each rejects with a message to show if it can't be done.
+  onMove: (path: string, toFolder: string) => Promise<void>
+  onRename: (path: string, name: string) => Promise<void>
+  onTrash: (path: string) => Promise<void>
 }
+
+// Something being dragged to a new plot, and where the pointer is.
+interface Dragging {
+  path: string
+  name: string
+  x: number
+  y: number
+}
+
+// The right-click menu for a seed or plot.
+interface ItemMenu {
+  path: string
+  kind: 'seed' | 'plot'
+  x: number
+  y: number
+}
+
+const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/')
+
+// A plot about to go to the Recycle Bin with things still in it, awaiting a yes.
+interface Confirming {
+  path: string
+  name: string
+  plants: number
+  plots: number
+}
+
+function findNode(nodes: TreeNode[], path: string): TreeNode | null {
+  for (const node of nodes) {
+    if (node.path === path) return node
+    if (path.startsWith(node.path + '/')) return findNode(node.children ?? [], path)
+  }
+  return null
+}
+
+// Everything growing in a plot, however deep: plants (trees and boards) and plots.
+function countInside(node: TreeNode): { plants: number; plots: number } {
+  let plants = 0
+  let plots = 0
+  for (const child of node.children ?? []) {
+    if (child.kind === 'folder') {
+      const inner = countInside(child)
+      plants += inner.plants
+      plots += 1 + inner.plots
+    } else {
+      plants++
+    }
+  }
+  return { plants, plots }
+}
+
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
 // Zooming in until a plot covers this much of the screen's width or height dives into it.
 const DIVE_AT = 0.9
@@ -116,9 +173,24 @@ function GardenView({
   onOpen,
   onOpenPlot,
   onDive,
-  onClimb
+  onClimb,
+  onMove,
+  onRename,
+  onTrash
 }: GardenViewProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  const [dragging, setDragging] = useState<Dragging | null>(null)
+  const [menu, setMenu] = useState<ItemMenu | null>(null)
+  // What's being renamed. Plots are renamed in their label; seeds have no visible
+  // name, so theirs gets a box at (x, y).
+  const [renaming, setRenaming] = useState<{
+    path: string
+    kind: 'seed' | 'plot'
+    x: number
+    y: number
+  } | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<Confirming | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   // Carries the camera's transform, between the viewport and the fitted garden.
   const lens = useRef<HTMLDivElement>(null)
@@ -238,10 +310,87 @@ function GardenView({
     return () => element.removeEventListener('wheel', onWheel)
   }, [])
 
+  // Runs a reorganising action; if it can't be done, says why for a few seconds.
+  const attempt = (action: Promise<void>): void => {
+    action.catch((error) => {
+      setProblem(messageOf(error))
+      setTimeout(() => setProblem(null), 4000)
+    })
+  }
+
+  // Where a dragged item would land at a point on screen: the innermost plot under
+  // the pointer, or this view's own plot over empty space. Null where it can't go:
+  // onto itself, inside itself, or back where it already is.
+  const dropTargetAt = (x: number, y: number, item: string): string | null => {
+    const under = document.elementFromPoint(x, y)
+    if (!under || !viewport.current?.contains(under)) return null
+    const plot = under.closest<HTMLElement>('.plot')
+    const target = plot?.dataset.path ?? path
+    if (target === item || target.startsWith(item + '/') || target === folderOf(item)) return null
+    return target
+  }
+
+  const highlight = useRef<Element | null>(null)
+  const showDropTarget = (target: string | null): void => {
+    highlight.current?.classList.remove('drop-target')
+    highlight.current =
+      target === null
+        ? null
+        : target === path
+          ? viewport.current
+          : viewport.current!.querySelector(`.plot[data-path="${CSS.escape(target)}"]`)
+    highlight.current?.classList.add('drop-target')
+  }
+
+  // Dragging a seed, or a plot by its name, moves it to whichever plot it's dropped on.
+  // A press that doesn't move is still a click (open the seed, rename the plot).
+  const startItemDrag = (event: React.PointerEvent, item: HTMLElement, name: string): void => {
+    const itemPath = item.dataset.path!
+    const { clientX: x0, clientY: y0, pointerId } = event
+    let target: string | null = null
+    let started = false
+    const move = (pointer: PointerEvent): void => {
+      if (pointer.pointerId !== pointerId) return
+      if (!started && Math.hypot(pointer.clientX - x0, pointer.clientY - y0) < DRAG_THRESHOLD) {
+        return
+      }
+      started = true
+      dragged.current = true
+      setLabel(null)
+      setDragging({ path: itemPath, name, x: pointer.clientX, y: pointer.clientY })
+      target = dropTargetAt(pointer.clientX, pointer.clientY, itemPath)
+      showDropTarget(target)
+    }
+    const end = (pointer: PointerEvent): void => {
+      if (pointer.pointerId !== pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      showDropTarget(null)
+      setDragging(null)
+      if (started && target !== null && pointer.type === 'pointerup') {
+        attempt(onMove(itemPath, target))
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+
   // Drag anywhere to pan. A press that doesn't move is still a click on a seed or plot.
+  // Pressing on a seed or a plot's name drags that instead.
   const startPan = (event: React.PointerEvent): void => {
     if ((event.button !== 0 && event.button !== 1) || touches.current.size > 1) return
     dragged.current = false
+    setMenu(null)
+    const target = event.target as HTMLElement
+    if (event.button === 0 && !target.closest('input')) {
+      const seed = target.closest<HTMLElement>('.seed')
+      const plotName = target.closest('.plot-name')
+      const plot = plotName?.closest<HTMLElement>('.plot')
+      if (seed) return startItemDrag(event, seed, seed.getAttribute('aria-label') ?? '')
+      if (plot) return startItemDrag(event, plot, plotName!.textContent ?? '')
+    }
     const start = camera
     const { clientX: x0, clientY: y0, pointerId } = event
     const move = (pointer: PointerEvent): void => {
@@ -383,6 +532,50 @@ function GardenView({
   }
   const hideLabel = (): void => setLabel(null)
 
+  const startRename = (itemPath: string, kind: 'seed' | 'plot', x = 0, y = 0): void => {
+    setMenu(null)
+    setLabel(null)
+    setRenaming({ path: itemPath, kind, x, y })
+  }
+
+  // Saves a new name, unless it's empty or unchanged.
+  const finishRename = (itemPath: string, value: string, before: string): void => {
+    setRenaming(null)
+    if (value.trim() && value.trim() !== before) attempt(onRename(itemPath, value.trim()))
+  }
+
+  // Right-click a seed or plot for its menu.
+  const openMenu = (event: React.MouseEvent): void => {
+    const item = (event.target as HTMLElement).closest<HTMLElement>('.seed, .plot')
+    if (!item?.dataset.path) return
+    event.preventDefault()
+    setLabel(null)
+    setMenu({
+      path: item.dataset.path,
+      kind: item.classList.contains('plot') ? 'plot' : 'seed',
+      x: event.clientX,
+      y: event.clientY
+    })
+  }
+
+  // The menu closes on a click anywhere else, or Escape.
+  useEffect(() => {
+    if (!menu) return
+    const close = (): void => setMenu(null)
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
+
+  const renamingSeed = renaming?.kind === 'seed' ? renaming : null
+  const menuName = menu ? seedName(menu.path.split('/').pop() ?? '') : ''
+
   return (
     <>
       <div
@@ -390,6 +583,7 @@ function GardenView({
         className="garden-view"
         onPointerDownCapture={trackTouch}
         onPointerDown={startPan}
+        onContextMenu={openMenu}
         onClickCapture={(event) => {
           // The click that ends a pan shouldn't open whatever it ended on.
           if (!dragged.current) return
@@ -416,7 +610,14 @@ function GardenView({
               onFocus={showLabel}
               onBlur={hideLabel}
             >
-              <Bed nodes={nodes} onOpen={onOpen} onOpenPlot={onOpenPlot} />
+              <Bed
+                nodes={nodes}
+                onOpen={onOpen}
+                onOpenPlot={onOpenPlot}
+                renaming={renaming?.kind === 'plot' ? renaming.path : null}
+                onStartRename={(plot) => startRename(plot, 'plot')}
+                onFinishRename={finishRename}
+              />
             </div>
           )}
         </div>
@@ -436,13 +637,158 @@ function GardenView({
           </div>
         )}
       </div>
-      {/* Outside the zoomed garden, so it's the same readable size at any zoom. */}
-      {label && (
+      {/* Outside the zoomed garden, so these are the same readable size at any zoom. */}
+      {label && !dragging && (
         <div className="seed-label" role="tooltip" style={{ left: label.x, top: label.y }}>
           {label.name}
         </div>
       )}
+      {dragging && (
+        <div className="drag-ghost" style={{ left: dragging.x, top: dragging.y }}>
+          {dragging.name}
+        </div>
+      )}
+      {renamingSeed && (
+        <input
+          className="seed-rename"
+          style={{ left: renamingSeed.x, top: renamingSeed.y }}
+          defaultValue={seedName(renamingSeed.path.split('/').pop() ?? '')}
+          aria-label="New name"
+          autoFocus
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={(event) => {
+            // Escape puts the old name back, so finishing changes nothing.
+            if (event.key === 'Escape') {
+              event.currentTarget.value = seedName(renamingSeed.path.split('/').pop() ?? '')
+            }
+            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+          }}
+          onBlur={(event) =>
+            finishRename(
+              renamingSeed.path,
+              event.currentTarget.value,
+              seedName(renamingSeed.path.split('/').pop() ?? '')
+            )
+          }
+        />
+      )}
+      {menu && (
+        <ul
+          className="item-menu"
+          role="menu"
+          style={{ left: menu.x, top: menu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <li className="item-menu-title">{menuName || 'garden'}</li>
+          <li>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMenu(null)
+                if (menu.kind === 'plot') onOpenPlot(menu.path)
+                else onOpen(menu.path)
+              }}
+            >
+              Open
+            </button>
+          </li>
+          <li>
+            <button
+              role="menuitem"
+              onClick={() => startRename(menu.path, menu.kind, menu.x, menu.y)}
+            >
+              Rename
+            </button>
+          </li>
+          <li>
+            <button
+              role="menuitem"
+              className="danger"
+              onClick={() => {
+                setMenu(null)
+                // A plot with anything in it asks first.
+                const node = menu.kind === 'plot' ? findNode(nodes, menu.path) : null
+                const inside = node ? countInside(node) : { plants: 0, plots: 0 }
+                if (node && inside.plants + inside.plots > 0) {
+                  setConfirming({ path: menu.path, name: node.name, ...inside })
+                } else {
+                  attempt(onTrash(menu.path))
+                }
+              }}
+            >
+              Move to Recycle Bin
+            </button>
+          </li>
+        </ul>
+      )}
+      {problem && (
+        <div className="garden-problem" role="alert">
+          {problem}
+        </div>
+      )}
+      {confirming && (
+        <ConfirmTrash
+          confirming={confirming}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            setConfirming(null)
+            attempt(onTrash(confirming.path))
+          }}
+        />
+      )}
     </>
+  )
+}
+
+interface ConfirmTrashProps {
+  confirming: Confirming
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+// "Are you sure?" for a plot that still has things in it. Cancel has focus, so an
+// accidental Enter is safe; Escape or a click outside cancels too.
+function ConfirmTrash({ confirming, onCancel, onConfirm }: ConfirmTrashProps): React.JSX.Element {
+  const { name, plants, plots } = confirming
+  const contents = [plants && plural(plants, 'plant'), plots && plural(plots, 'plot')]
+    .filter(Boolean)
+    .join(' and ')
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onCancel])
+
+  return (
+    <div
+      className="settings-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && onCancel()}
+    >
+      <div
+        className="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-trash-title"
+        aria-describedby="confirm-trash-message"
+      >
+        <h2 id="confirm-trash-title">Move “{name}” to the Recycle Bin?</h2>
+        <p id="confirm-trash-message">
+          There {plants + plots === 1 ? 'is' : 'are'} {contents} in it. You can restore it from the
+          Recycle Bin later.
+        </p>
+        <div className="dialog-buttons">
+          <button className="dialog-button" onClick={onCancel} autoFocus>
+            Cancel
+          </button>
+          <button className="dialog-button danger" onClick={onConfirm}>
+            Move to Recycle Bin
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -450,11 +796,16 @@ interface BedProps {
   nodes: TreeNode[]
   onOpen: (path: string) => void
   onOpenPlot: (path: string) => void
+  // The plot whose name is being edited, if any.
+  renaming: string | null
+  onStartRename: (path: string) => void
+  onFinishRename: (path: string, value: string, before: string) => void
 }
 
 // What grows in one folder: its seeds as one group, then its sub-plots.
 // packBeds sets its width.
-function Bed({ nodes, onOpen, onOpenPlot }: BedProps): React.JSX.Element {
+function Bed(props: BedProps): React.JSX.Element {
+  const { nodes, onOpen, onOpenPlot, renaming, onStartRename, onFinishRename } = props
   const folders = nodes.filter((node) => node.kind === 'folder')
   const notes = nodes.filter((node) => node.kind !== 'folder')
 
@@ -472,11 +823,37 @@ function Bed({ nodes, onOpen, onOpenPlot }: BedProps): React.JSX.Element {
             onOpenPlot(folder.path)
           }}
         >
-          {/* A real button for keyboard users; its click bubbles up to the plot. */}
-          <button className="plot-name">
-            <span>{folder.name}</span>
-          </button>
-          <Bed nodes={folder.children ?? []} onOpen={onOpen} onOpenPlot={onOpenPlot} />
+          {renaming === folder.path ? (
+            <input
+              className="plot-name editing"
+              defaultValue={folder.name}
+              aria-label="New plot name"
+              autoFocus
+              onFocus={(event) => event.currentTarget.select()}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                // Escape puts the old name back, so finishing changes nothing.
+                if (event.key === 'Escape') event.currentTarget.value = folder.name
+                if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+              }}
+              onBlur={(event) =>
+                onFinishRename(folder.path, event.currentTarget.value, folder.name)
+              }
+            />
+          ) : (
+            // Clicking the name renames the plot; clicking anywhere else opens it.
+            <button
+              className="plot-name"
+              title="Rename"
+              onClick={(event) => {
+                event.stopPropagation()
+                onStartRename(folder.path)
+              }}
+            >
+              <span>{folder.name}</span>
+            </button>
+          )}
+          <Bed {...props} nodes={folder.children ?? []} />
         </section>
       ))}
     </div>

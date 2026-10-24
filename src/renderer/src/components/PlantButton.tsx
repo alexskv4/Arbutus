@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { TreeNode } from '../../../shared/types'
+import { messageOf } from '../errors'
 
 const PLANT_LABELS: Record<TreeNode['kind'], { label: string; placeholder: string }> = {
   note: { label: 'Seed', placeholder: 'Name your seed' },
@@ -46,9 +47,7 @@ function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
       flushSync(close)
       show()
     } catch (caught) {
-      // Errors from the main process arrive wrapped in Electron's IPC prefix.
-      const message = caught instanceof Error ? caught.message : String(caught)
-      setError(message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setError(messageOf(caught))
     }
   }
 

@@ -178,6 +178,26 @@ function App(): React.JSX.Element {
     return () => retile(() => setTree(next))
   }
 
+  // After `from` was moved or renamed to `to` (or thrown away, when `to` is null):
+  // shows the garden re-tiling around the change, and keeps the plot you're on and
+  // your Back / Forward history pointing at where things are now.
+  const reorganized = async (from: string, to: string | null): Promise<void> => {
+    const next = await window.api.listTree()
+    const follow = (path: string): string => {
+      if (to === null) return path
+      if (path === from) return to
+      return path.startsWith(from + '/') ? to + path.slice(from.length) : path
+    }
+    retile(() => {
+      setTree(next)
+      setFolder(follow)
+      setHistory((current) => ({
+        ...current,
+        places: current.places.map((place) => ({ ...place, path: follow(place.path) }))
+      }))
+    })
+  }
+
   // Follows a link to something in the garden: a tree or board opens, a plot is shown.
   const openPath = (path: string): void => {
     if (path.toLowerCase().endsWith('.md') || isBoard(path)) selectNote(path).catch(console.error)
@@ -249,6 +269,16 @@ function App(): React.JSX.Element {
                 const parent = folder.split('/').slice(0, -1).join('/')
                 record({ kind: 'plot', path: parent })
                 crossfade(() => setFolder(parent))
+              }}
+              onMove={async (path, toFolder) =>
+                reorganized(path, await window.api.move(path, toFolder))
+              }
+              onRename={async (path, name) =>
+                reorganized(path, await window.api.rename(path, name))
+              }
+              onTrash={async (path) => {
+                await window.api.trash(path)
+                await reorganized(path, null)
               }}
             />
           )}
