@@ -111,6 +111,12 @@ function layPaths(garden: HTMLElement): Map<string, BedPathsLaid> {
       ...size,
       gap,
       pad,
+      // The way in: the plot's gate, the middle of the plot round the bed, from the
+      // bed's left edge (not always the middle of the bed: a long name can widen a
+      // plot). The whole garden has none: its paths just join its plots.
+      entrance: bed.parentElement?.classList.contains('plot')
+        ? bed.parentElement.clientWidth / 2 - bed.offsetLeft
+        : undefined,
       items: bedItems(bed).map((item) => ({
         x: item.offsetLeft,
         y: item.offsetTop,

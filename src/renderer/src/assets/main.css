@@ -520,6 +520,8 @@ html.crossfading::view-transition-new(root) {
 }
 
 .garden {
+  /* What its bed is measured against, for the paths (GardenView's layPaths). */
+  position: relative;
   width: max-content;
   padding: var(--garden-padding);
 }

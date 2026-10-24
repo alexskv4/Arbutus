@@ -1,7 +1,8 @@
-// Cobbled paths through the garden view (GardenView): walks along the gaps between
-// rows of plots and inside each plot's fence, and a path up to every plot's gate.
-// Paths never move anything: they're worked out from where the layout has already
-// put things, and drawn behind it.
+// Cobbled paths through the garden view (GardenView): from each plot's entrance (its
+// own gate, or the garden's entrance at the bottom) to the gate of every plot inside
+// it, along the gaps between plots, keeping the walking short. Paths never move
+// anything: they're worked out from where the layout has already put things, and
+// drawn behind it.
 
 export interface Item {
   // Where it is in its bed, in CSS pixels.
@@ -22,6 +23,9 @@ export interface BedLayout {
   gap: number
   // The room between the bed and its plot's fence (or the garden's edge).
   pad: { left: number; right: number; bottom: number }
+  // Across, where the way in is: the plot's gate (the middle of its bottom fence).
+  // None for the whole garden, whose paths only join its plots to each other.
+  entrance?: number
 }
 
 // A stretch of path: a straight line, across or down, along its middle.
@@ -32,15 +36,23 @@ export interface Segment {
   y2: number
 }
 
-// The paths a bed needs, as lines: a walk along its bottom and along each gap
-// between its rows, joined up its sides (when there's more than one row), and a
-// path from each plot's gate (bottom middle) to the walk below it. None for a bed
-// of seeds alone.
-export function pathSegments({ width, height, items, gap, pad }: BedLayout): Segment[] {
-  if (!items.some((item) => item.plot)) return []
-  const left = -pad.left / 2
-  const right = width + pad.right / 2
-  const bottom = height + pad.bottom / 2
+// How far `x` lies outside the span of `xs` (0 inside it, or if there's no span).
+function beyond(xs: number[], x: number): number {
+  if (xs.length === 0) return 0
+  return Math.max(0, Math.min(...xs) - x, x - Math.max(...xs))
+}
+
+// The paths a bed needs, as lines. Below each row of plots runs a walk (in the gap
+// to the next row; for the last row, in the room above the fence), reaching only as
+// far as it has to: to each gate path coming down from the row above it, and to
+// where it crosses down to the next walk. That crossing goes through whichever gap
+// in the row between (or the space past its end, or the margin) adds the least
+// walking. The last walk leads out through the entrance, if there is one. No loops,
+// nothing leading nowhere. None for a bed of seeds alone, or for a garden with only
+// one plot (there's nothing to join it to).
+export function pathSegments({ width, height, items, gap, pad, entrance }: BedLayout): Segment[] {
+  const plots = items.filter((item) => item.plot).length
+  if (plots === 0 || (entrance === undefined && plots === 1)) return []
   const segments: Segment[] = []
 
   // Rows: items sharing a top (the layout lines each row up along its top).
@@ -50,45 +62,70 @@ export function pathSegments({ width, height, items, gap, pad }: BedLayout): Seg
     if (row && Math.abs(row[0].y - item.y) < 1) row.push(item)
     else rows.push([item])
   }
+  const last = rows.length - 1
   const rowBottom = (row: Item[]): number => Math.max(...row.map((item) => item.y + item.height))
-  // Where the path below each row is: the middle of the gap after it, or (for the
-  // last row) the bed's bottom edge, where the path round the edge picks up.
-  // Everything inside the bed stops at its edges, so none of it depends on the room
-  // round the edge, which differs between a plot drawn in its parent and in its own view.
-  const below = rows.map((row, r) => (r < rows.length - 1 ? rowBottom(row) + gap / 2 : height))
+  // Where each row's walk runs: the middle of the gap below it, or for the last row,
+  // halfway down the room between the bed and its fence.
+  const walkAt = rows.map((row, r) =>
+    r < last ? rowBottom(row) + gap / 2 : height + pad.bottom / 2
+  )
+  const middle = (item: Item): number => item.x + item.width / 2
+  const gates = rows.map((row) => row.filter((item) => item.plot).map(middle))
+
+  // Ways down through row `r`, between its walk above and the one below: the gaps
+  // between its items, the space past its last item, and the margins either side.
+  const waysThrough = (row: Item[]): number[] => {
+    const ways = [-pad.left / 2, width + pad.right / 2]
+    for (let i = 1; i < row.length; i++) ways.push((row[i - 1].x + row[i - 1].width + row[i].x) / 2)
+    const end = row.at(-1)!.x + row.at(-1)!.width
+    if (width - end >= gap) ways.push(end + gap / 2)
+    return ways
+  }
+
+  // From the first row with a plot in it down to the last (or, with no entrance to
+  // reach, the last with a plot in it): where each walk goes, and where it crosses
+  // to the next.
+  const first = gates.findIndex((xs) => xs.length > 0)
+  const end = entrance === undefined ? gates.findLastIndex((xs) => xs.length > 0) : last
+  const walks: number[][] = rows.map(() => [])
+  for (let r = first; r <= end; r++) {
+    walks[r].push(...gates[r])
+    if (r === end) {
+      if (entrance !== undefined) walks[r].push(entrance)
+      continue
+    }
+    // The next walk will need to reach its own gates anyway (and the entrance, if
+    // it's the last): cross where that adds least to both walks, and, between
+    // equals, nearest the middle of it all.
+    const next =
+      r + 1 === end && entrance !== undefined ? [...gates[r + 1], entrance] : gates[r + 1]
+    const all = [...walks[r], ...next]
+    const centre = all.reduce((sum, x) => sum + x, 0) / all.length
+    const cost = (x: number): number =>
+      beyond(walks[r], x) + beyond(next, x) + Math.abs(x - centre) * 0.001
+    const down = waysThrough(rows[r + 1]).reduce((best, x) => (cost(x) < cost(best) ? x : best))
+    walks[r].push(down)
+    walks[r + 1].push(down)
+    segments.push({ x1: down, y1: walkAt[r], x2: down, y2: walkAt[r + 1] })
+  }
 
   rows.forEach((row, r) => {
-    if (r < rows.length - 1) {
-      segments.push({ x1: 0, y1: below[r], x2: width, y2: below[r] })
+    // The walk, from its first stop to its last.
+    const xs = walks[r]
+    if (xs.length > 0 && Math.max(...xs) - Math.min(...xs) >= 1) {
+      segments.push({ x1: Math.min(...xs), y1: walkAt[r], x2: Math.max(...xs), y2: walkAt[r] })
     }
-    // From each plot's gate down to the walk below its row (unless it's right on it).
+    // From each plot's gate down to it.
     for (const item of row) {
-      const gate = item.y + item.height
-      if (!item.plot || below[r] - gate < 1) continue
-      const x = item.x + item.width / 2
-      segments.push({ x1: x, y1: gate, x2: x, y2: below[r] })
+      if (!item.plot) continue
+      const x = middle(item)
+      segments.push({ x1: x, y1: item.y + item.height, x2: x, y2: walkAt[r] })
     }
   })
-  // The bottom walk, and the sides joining the walks between rows down to it, last:
-  // inside its parent a plot has less room round its edge than in its own view, so
-  // only these differ between the two.
-  if (rows.length > 1) {
-    segments.push(
-      { x1: left, y1: below[0], x2: left, y2: bottom },
-      { x1: right, y1: below[0], x2: right, y2: bottom }
-    )
-    // Each walk between rows carried on out to the sides.
-    for (const y of below.slice(0, -1)) {
-      segments.push({ x1: left, y1: y, x2: 0, y2: y }, { x1: width, y1: y, x2: right, y2: y })
-    }
+  // And out through the entrance.
+  if (entrance !== undefined) {
+    segments.push({ x1: entrance, y1: walkAt[last], x2: entrance, y2: height + pad.bottom })
   }
-  // The bottom row's gate paths carried on from the bed's edge down to the walk.
-  for (const item of rows.at(-1) ?? []) {
-    if (!item.plot) continue
-    const x = item.x + item.width / 2
-    segments.push({ x1: x, y1: height, x2: x, y2: bottom })
-  }
-  segments.push({ x1: left, y1: bottom, x2: right, y2: bottom })
   return segments
 }
 
