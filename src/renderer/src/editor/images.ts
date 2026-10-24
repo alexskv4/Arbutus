@@ -7,7 +7,7 @@ const IMAGE = /!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)/g
 
 // Where an image link points, as something the page can load. Remote images are
 // used as-is; anything else is a path relative to the note, served from the garden.
-function imageUrl(notePath: string, src: string): string | null {
+export function imageUrl(notePath: string, src: string): string | null {
   const link = src.replace(/^<|>$/g, '')
   if (/^https:\/\//i.test(link)) return link
   if (/^[a-z][a-z0-9+.-]*:/i.test(link)) return null

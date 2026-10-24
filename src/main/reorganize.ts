@@ -45,8 +45,9 @@ function relativeLink(folder: string, target: string, isFolder: boolean): string
 // ](destination) in links and images; destinations may be wrapped in <...>.
 const LINK = /(\]\(\s*)(<[^>\n]*>|[^)\s]+)/g
 
-// Fixes the relative links in a note at `path` after `from` moved to `to`: links to
-// what moved, and, if the note itself moved, links from it to everything else.
+// Fixes the relative links in markdown at `path` (a note, or a board's text card)
+// after `from` moved to `to`: links to what moved, and, if the note or board itself
+// moved, links from it to everything else.
 function rewriteNote(text: string, path: string, from: string, to: string): string {
   const wasAt = moved(path, to, from)
   return text.replace(LINK, (match, open: string, destination: string) => {
@@ -68,9 +69,10 @@ function rewriteNote(text: string, path: string, from: string, to: string): stri
   })
 }
 
-// Boards keep garden paths to their files; fix any inside what moved.
-function rewriteBoard(text: string, from: string, to: string): string | null {
-  let data: { nodes?: { file?: unknown }[] }
+// Fixes a board at `path`: file cards keep garden paths, which follow what moved;
+// text cards are markdown, whose relative links are fixed like a note's.
+function rewriteBoard(text: string, path: string, from: string, to: string): string | null {
+  let data: { nodes?: { file?: unknown; text?: unknown }[] }
   try {
     data = JSON.parse(text)
   } catch {
@@ -78,11 +80,19 @@ function rewriteBoard(text: string, from: string, to: string): string | null {
   }
   let changed = false
   for (const node of data.nodes ?? []) {
-    if (typeof node.file !== 'string') continue
-    const now = moved(node.file, from, to)
-    if (now !== node.file) {
-      node.file = now
-      changed = true
+    if (typeof node.file === 'string') {
+      const now = moved(node.file, from, to)
+      if (now !== node.file) {
+        node.file = now
+        changed = true
+      }
+    }
+    if (typeof node.text === 'string') {
+      const now = rewriteNote(node.text, path, from, to)
+      if (now !== node.text) {
+        node.text = now
+        changed = true
+      }
     }
   }
   return changed ? JSON.stringify(data, null, '\t') + '\n' : null
@@ -123,7 +133,7 @@ export async function relocate(root: string, from: string, to: string): Promise<
     const text = await readFile(full, 'utf8')
     const next = path.toLowerCase().endsWith('.md')
       ? rewriteNote(text, path, from, to)
-      : rewriteBoard(text, from, to)
+      : rewriteBoard(text, path, from, to)
     if (next !== null && next !== text) {
       await writeFile(full, next, 'utf8')
       if (moved(path, to, from) === path) updated++

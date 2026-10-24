@@ -335,6 +335,63 @@ button.crumb:hover {
   outline: none;
 }
 
+/* Task checkboxes (editor/tasks.ts, and board cards): a drawn box, styled entirely
+   by the theme's --task-* variables. */
+.cm-task-box {
+  position: relative;
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin: 0 0.45em 0 0.1em;
+  vertical-align: -0.12em;
+  box-sizing: border-box;
+  border: var(--task-border-width) solid var(--task-border);
+  border-radius: var(--task-radius);
+  background: var(--task-background);
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+.cm-task-box:hover {
+  border-color: var(--task-border-hover);
+}
+
+.cm-task-box[aria-checked='true'] {
+  background: var(--task-checked-background);
+  border-color: var(--task-checked-background);
+}
+
+/* The tick: a checkmark drawn centred in a 16×16 square (it spans x 3.5–12.5 and
+   y 4.5–11.5), used as a mask so the theme picks its colour. */
+.cm-task-box[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--task-check);
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3.5 8.3L6.6 11.5L12.5 4.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>")
+    center / 100% 100% no-repeat;
+}
+
+/* Links (editor/links.ts, and board cards): web, garden, and leading nowhere. */
+.cm-md-link {
+  color: var(--md-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+
+.cm-md-internal {
+  color: var(--md-internal-link);
+}
+
+.cm-md-broken {
+  color: var(--md-broken-link);
+  text-decoration-style: dashed;
+}
+
 /* Images shown under the line that links them (editor/images.ts). */
 .note-image {
   padding: var(--note-image-spacing) 0;
@@ -995,24 +1052,26 @@ html.retiling::view-transition-new(root) {
   background: var(--color-background-mute);
 }
 
-.card-editor,
+.card-editor-wrap,
 .card-group-label.editing {
   user-select: text;
 }
 
-.card-editor {
-  display: block;
-  width: 100%;
+/* Editing a text card: the note editor, at card size (CardText.tsx). */
+.card-editor-wrap {
   height: 100%;
-  padding: 8px 10px;
-  border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--card-text);
-  font: inherit;
+  overflow: auto;
+  padding: 4px 4px;
+  cursor: text;
   font-size: 14px;
-  line-height: 1.6;
+}
+
+.card-editor-wrap .cm-editor {
+  height: 100%;
+}
+
+.card-editor-wrap .cm-editor.cm-focused {
+  outline: none;
 }
 
 .card-group-label {
@@ -1086,7 +1145,112 @@ html.retiling::view-transition-new(root) {
   overflow: hidden;
   color: var(--card-text);
   font-size: 14px;
-  white-space: pre-wrap;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* A text card's markdown, drawn like the note editor draws it. */
+.card-markdown > :first-child {
+  margin-top: 0;
+}
+
+.card-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.card-markdown :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 0.6em;
+}
+
+.card-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.4em 0 0.3em;
+  color: var(--md-heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.card-markdown h1 {
+  font-size: 1.5em;
+}
+
+.card-markdown h2 {
+  font-size: 1.25em;
+}
+
+.card-markdown h3 {
+  font-size: 1.1em;
+}
+
+.card-markdown :is(ul, ol) {
+  padding-left: 1.3em;
+}
+
+.card-markdown ul {
+  list-style: disc;
+}
+
+.card-markdown li.task-list-item {
+  margin-left: -1.3em;
+  list-style: none;
+}
+
+.card-markdown li.task-list-item:has(> .cm-task-box[aria-checked='true']) {
+  color: var(--editor-task-done);
+}
+
+.card-markdown :is(strong, em) {
+  color: var(--md-emphasis);
+}
+
+.card-markdown del {
+  opacity: 0.7;
+}
+
+.card-markdown blockquote {
+  padding-left: 0.8em;
+  border-left: 2px solid var(--md-mark);
+  color: var(--md-quote);
+  font-style: italic;
+}
+
+.card-markdown code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--color-background-mute);
+  color: var(--md-code);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.card-markdown pre code {
+  display: block;
+  padding: 0.5em 0.7em;
+  overflow-x: auto;
+}
+
+.card-markdown hr {
+  margin: 0.8em 0;
+  border: none;
+  border-top: 1px solid var(--card-border);
+}
+
+.card-markdown table {
+  border-collapse: collapse;
+}
+
+.card-markdown :is(th, td) {
+  padding: 0.25em 0.6em;
+  border: 1px solid var(--card-border);
+}
+
+.card-markdown th {
+  color: var(--md-heading);
+}
+
+.card-markdown img {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--note-image-radius);
 }
 
 .card-label {

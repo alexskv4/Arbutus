@@ -1,0 +1,166 @@
+import { useMemo, useRef, useState } from 'react'
+import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { EditorView, keymap, tooltips } from '@codemirror/view'
+import Markdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { imageUrl, images } from '../editor/images'
+import { followLink, gardenFacet, linkTarget, links, type GardenAccess } from '../editor/links'
+import { slashCommands } from '../editor/slash'
+import { tasks } from '../editor/tasks'
+import { editorTheme } from '../editor/theme'
+
+// A board's text card is markdown, like a note: links, images, task lists and all.
+// `boardPath` is the board's own file; links and images in its cards are relative
+// to it, just as a note's are to the note.
+
+interface CardMarkdownProps {
+  boardPath: string
+  text: string
+  garden: GardenAccess
+  // Tick or untick the task whose list item starts at `offset` in the text.
+  onToggleTask: (offset: number) => void
+}
+
+// The card as you see it on the board.
+export function CardMarkdown({
+  boardPath,
+  text,
+  garden,
+  onToggleTask
+}: CardMarkdownProps): React.JSX.Element {
+  const components = useMemo<Components>(
+    () => ({
+      // A span, not <a>: a plain click selects or drags the card, Ctrl+click follows.
+      a: ({ href, children }) => {
+        const target = linkTarget(boardPath, href ?? '', garden)
+        return (
+          <span
+            className={target.className}
+            title={target.title}
+            role="link"
+            onPointerDown={(event) => {
+              // Ctrl on a card would add it to the selection; on a link it follows.
+              if (event.ctrlKey || event.metaKey) event.stopPropagation()
+            }}
+            onClick={(event) => {
+              if (!(event.ctrlKey || event.metaKey)) return
+              event.stopPropagation()
+              followLink(target, garden)
+            }}
+          >
+            {children}
+          </span>
+        )
+      },
+      img: ({ src, alt }) => {
+        const url = typeof src === 'string' ? imageUrl(boardPath, src) : null
+        return url ? <img src={url} alt={alt ?? ''} draggable={false} /> : null
+      },
+      // GFM's own checkboxes are disabled inputs; task items draw a working one instead.
+      input: () => null,
+      li: ({ node, className, children }) => {
+        const offset = node?.position?.start.offset
+        if (!className?.includes('task-list-item') || offset === undefined) {
+          return <li className={className}>{children}</li>
+        }
+        const box = node?.children.find(
+          (child) => child.type === 'element' && child.tagName === 'input'
+        )
+        const checked = box?.type === 'element' && Boolean(box.properties.checked)
+        return (
+          <li className={className}>
+            <span
+              className="cm-task-box"
+              role="checkbox"
+              aria-checked={checked}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onToggleTask(offset)}
+            />
+            {children}
+          </li>
+        )
+      }
+    }),
+    [boardPath, garden, onToggleTask]
+  )
+
+  return (
+    <div className="card-text card-markdown">
+      <Markdown remarkPlugins={[remarkGfm]} components={components}>
+        {text}
+      </Markdown>
+    </div>
+  )
+}
+
+interface CardTextEditorProps {
+  boardPath: string
+  text: string
+  garden: GardenAccess
+  // Called with the final text when you click away or press Escape.
+  onFinish: (text: string) => void
+}
+
+// Editing a card: the same editor as a note, slash menu and "[[" links included.
+export function CardTextEditor({
+  boardPath,
+  text,
+  garden,
+  onFinish
+}: CardTextEditorProps): React.JSX.Element {
+  const editor = useRef<ReactCodeMirrorRef>(null)
+  const wrapper = useRef<HTMLDivElement>(null)
+  const [initialGarden] = useState(garden)
+  const extensions = useMemo(
+    () => [
+      markdown({ base: markdownLanguage }),
+      EditorView.lineWrapping,
+      editorTheme,
+      tasks,
+      gardenFacet.of(initialGarden),
+      links(boardPath),
+      images(boardPath),
+      slashCommands(boardPath),
+      // Menus go on the page itself: inside the zoomed board they'd be scaled and misplaced.
+      tooltips({ parent: document.body }),
+      keymap.of([
+        {
+          key: 'Escape',
+          run: (view) => {
+            view.contentDOM.blur()
+            return true
+          }
+        }
+      ])
+    ],
+    [boardPath, initialGarden]
+  )
+
+  return (
+    <div
+      ref={wrapper}
+      className="card-editor-wrap"
+      // Typing shouldn't drag the card, and keys like Delete or Ctrl+Z act on the
+      // text, not the board.
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+      onBlur={(event) => {
+        // Not when the window itself lost focus (say, to the image file picker), or
+        // focus only moved within the editor.
+        if (!document.hasFocus() || wrapper.current?.contains(event.relatedTarget as Node)) return
+        onFinish(editor.current?.view?.state.doc.toString() ?? text)
+      }}
+    >
+      <CodeMirror
+        ref={editor}
+        value={text}
+        extensions={extensions}
+        theme="none"
+        basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
+        autoFocus
+      />
+    </div>
+  )
+}

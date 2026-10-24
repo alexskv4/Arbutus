@@ -119,31 +119,59 @@ function webAddress(url: string): string | null {
   return null
 }
 
-function linkMark(notePath: string, url: string, garden: GardenAccess): Decoration {
+// How a link in the markdown at `notePath` (a note, or a board's text card) is shown
+// and followed: its classes, hover text, and what to open. Shared by the note editor
+// and board cards, so links look and behave the same everywhere.
+export interface LinkTarget {
+  className: string
+  title: string
+  // The web address to open, or the garden path to go to; null if it leads nowhere.
+  web: string | null
+  garden: string | null
+}
+
+export function linkTarget(notePath: string, url: string, garden: GardenAccess): LinkTarget {
   // Something in the garden first, so a plot called "example.com" still wins.
   const target = resolve(notePath, url, garden)
   if (target) {
-    return Decoration.mark({
-      class: 'cm-md-link cm-md-internal',
-      attributes: {
-        'data-href': url,
-        title: `${NAMES[target.kind]}: ${target.path || 'the whole garden'}\nCtrl+click to go there`
-      }
-    })
+    return {
+      className: 'cm-md-link cm-md-internal',
+      title: `${NAMES[target.kind]}: ${target.path || 'the whole garden'}\nCtrl+click to go there`,
+      web: null,
+      garden: target.path
+    }
   }
   const web = webAddress(url)
   if (web || SCHEME.test(url)) {
-    return Decoration.mark({
-      class: 'cm-md-link',
-      attributes: { 'data-href': web ?? url, title: `${web ?? url}\nCtrl+click to open` }
-    })
-  }
-  return Decoration.mark({
-    class: 'cm-md-link cm-md-broken',
-    attributes: {
-      'data-href': url,
-      title: `"${url}" isn't a web address or anything in the garden`
+    return {
+      className: 'cm-md-link',
+      title: `${web ?? url}\nCtrl+click to open`,
+      web: web && OPENABLE.test(web) ? web : null,
+      garden: null
     }
+  }
+  return {
+    className: 'cm-md-link cm-md-broken',
+    title: `"${url}" isn't a web address or anything in the garden`,
+    web: null,
+    garden: null
+  }
+}
+
+// Follows a link: web links open in the browser (the main process sends new windows
+// there), garden links go to that tree, board or plot. False if it leads nowhere.
+export function followLink(target: LinkTarget, garden: GardenAccess): boolean {
+  if (target.web) window.open(target.web, '_blank')
+  else if (target.garden !== null) garden.open(target.garden)
+  else return false
+  return true
+}
+
+function linkMark(notePath: string, url: string, garden: GardenAccess): Decoration {
+  const target = linkTarget(notePath, url, garden)
+  return Decoration.mark({
+    class: target.className,
+    attributes: { 'data-href': url, title: target.title }
   })
 }
 
@@ -228,15 +256,8 @@ function followLinks(notePath: string): Extension {
           const link = (event.target as HTMLElement).closest<HTMLElement>('.cm-md-link')
           const url = link?.dataset.href
           if (!url) return false
-          if (OPENABLE.test(url)) {
-            // The main process sends new windows to the default browser.
-            window.open(url, '_blank')
-          } else {
-            const garden = gardenOf(view.state)
-            const target = resolve(notePath, url, garden)
-            if (!target) return false
-            garden.open(target.path)
-          }
+          const garden = gardenOf(view.state)
+          if (!followLink(linkTarget(notePath, url, garden), garden)) return false
           event.preventDefault()
           return true
         }

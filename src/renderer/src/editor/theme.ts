@@ -3,9 +3,6 @@ import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
-// A checkmark centred in a 16×16 square: it spans x 3.5–12.5 and y 4.5–11.5.
-const TICK = `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3.5 8.3L6.6 11.5L12.5 4.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>")`
-
 // The note editor's look, taken entirely from CSS variables (--editor-*, --md-*),
 // so it follows whichever theme is active.
 const look = EditorView.theme(
@@ -19,47 +16,9 @@ const look = EditorView.theme(
     },
     '.cm-activeLine': { backgroundColor: 'var(--editor-active-line)' },
     '.cm-gutters': { display: 'none' },
-    // Task list checkboxes (tasks.ts) and ticked lines.
-    '.cm-task-box': {
-      position: 'relative',
-      display: 'inline-block',
-      width: '0.95em',
-      height: '0.95em',
-      margin: '0 0.45em 0 0.1em',
-      verticalAlign: '-0.12em',
-      boxSizing: 'border-box',
-      border: 'var(--task-border-width) solid var(--task-border)',
-      borderRadius: 'var(--task-radius)',
-      background: 'var(--task-background)',
-      cursor: 'pointer',
-      transition: 'background-color 120ms, border-color 120ms'
-    },
-    '.cm-task-box:hover': { borderColor: 'var(--task-border-hover)' },
-    '.cm-task-box[aria-checked="true"]': {
-      background: 'var(--task-checked-background)',
-      borderColor: 'var(--task-checked-background)'
-    },
-    // The tick: a checkmark drawn centred in its own square, used as a mask so the
-    // theme picks its colour.
-    '.cm-task-box[aria-checked="true"]::after': {
-      content: '""',
-      position: 'absolute',
-      inset: '0',
-      background: 'var(--task-check)',
-      maskImage: TICK,
-      maskPosition: 'center',
-      maskSize: '100% 100%',
-      maskRepeat: 'no-repeat'
-    },
+    // Task checkboxes (.cm-task-box) and links (.cm-md-link) are styled in main.css,
+    // because board cards draw them outside the editor too.
     '.cm-task-done': { color: 'var(--editor-task-done)' },
-    // Links (links.ts).
-    '.cm-md-link': {
-      color: 'var(--md-link)',
-      textDecoration: 'underline',
-      textUnderlineOffset: '0.18em',
-      textDecorationThickness: '1px',
-      cursor: 'pointer'
-    },
     // Snippet placeholders (from the slash menu): the one being filled in, and the
     // ones Tab moves on to, so it's clear there's more to fill.
     '.cm-snippetField': {
@@ -69,11 +28,6 @@ const look = EditorView.theme(
     },
     '.cm-snippetFieldPosition': {
       borderLeft: '2px dotted var(--editor-snippet-field)'
-    },
-    '.cm-md-internal': { color: 'var(--md-internal-link)' },
-    '.cm-md-broken': {
-      color: 'var(--md-broken-link)',
-      textDecorationStyle: 'dashed'
     },
 
     // The slash menu (slash.ts), in the theme's panel colours.

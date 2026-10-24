@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 // The board's camera isn't saved; JSON Canvas has no place for it.
 import { zoomAround, type Camera } from '../camera'
+import type { GardenAccess } from '../editor/links'
 import { folderOf, gardenUrl, seedName } from '../files'
+import { CardMarkdown, CardTextEditor } from './CardText'
 import { useAutosave } from '../useAutosave'
 
 // A card on a board, as stored in JSON Canvas (jsoncanvas.org). Fields this editor
@@ -116,18 +118,26 @@ function fitCamera(nodes: CanvasNode[], width: number, height: number): Camera {
 interface BoardEditorProps {
   path: string
   initialContent: string
+  // The garden, for links in text cards.
+  garden: GardenAccess
 }
 
 // Render with key={path}, like NoteEditor.
-function BoardEditor({ path, initialContent }: BoardEditorProps): React.JSX.Element {
+function BoardEditor({ path, initialContent, garden }: BoardEditorProps): React.JSX.Element {
   const file = useMemo(() => parse(initialContent), [initialContent])
   if (!file) {
     return <p className="hint">This board isn’t valid JSON Canvas, so it’s been left untouched.</p>
   }
-  return <Board path={path} file={file} />
+  return <Board path={path} file={file} garden={garden} />
 }
 
-function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.Element {
+interface BoardProps {
+  path: string
+  file: CanvasFile
+  garden: GardenAccess
+}
+
+function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   const [nodes, setNodes] = useState<CanvasNode[]>(file.nodes ?? [])
   const [selected, setSelected] = useState<string[]>([])
   // The text card or group label being typed into.
@@ -525,6 +535,16 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
     }
   }
 
+  // Ticks or unticks the task in a text card whose list item starts at `offset`:
+  // swaps the character between its brackets, as in a note.
+  const toggleTask = (id: string, offset: number): void => {
+    const text = latest.current.find((node) => node.id === id)?.text ?? ''
+    const marker = /\[( |x|X)\]/.exec(text.slice(offset))
+    if (!marker) return
+    const at = offset + marker.index + 1
+    edit(id, { text: text.slice(0, at) + (marker[1] === ' ' ? 'x' : ' ') + text.slice(at + 1) })
+  }
+
   const removeSelected = (): void => {
     if (selected.length === 0) return
     // Removes the cards only; image files stay in the garden, and a group's cards
@@ -567,6 +587,8 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
   // Paste an image anywhere while the board is open: it lands in the middle of the view.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent): void => {
+      // Already handled: an image pasted into a text card being edited goes in the card.
+      if (event.defaultPrevented) return
       const files = imagesIn(event.clipboardData?.files)
       if (files.length === 0 || !viewport.current) return
       event.preventDefault()
@@ -657,6 +679,9 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
               node={node}
               editing={editing === node.id}
               onFinish={(value) => finishEditing(node.id, value)}
+              boardPath={path}
+              garden={garden}
+              onToggleTask={(offset) => toggleTask(node.id, offset)}
             />
             <div className="card-resize" onPointerDown={(event) => startResize(event, node.id)} />
           </div>
@@ -748,9 +773,20 @@ interface CardContentProps {
   node: CanvasNode
   editing: boolean
   onFinish: (value: string) => void
+  // For text cards, which are markdown (CardText.tsx).
+  boardPath: string
+  garden: GardenAccess
+  onToggleTask: (offset: number) => void
 }
 
-function CardContent({ node, editing, onFinish }: CardContentProps): React.JSX.Element {
+function CardContent({
+  node,
+  editing,
+  onFinish,
+  boardPath,
+  garden,
+  onToggleTask
+}: CardContentProps): React.JSX.Element {
   // Typing shouldn't drag the card, and keys like Delete or Ctrl+Z act on the text,
   // not the board.
   const typingProps = {
@@ -769,9 +805,19 @@ function CardContent({ node, editing, onFinish }: CardContentProps): React.JSX.E
 
   if (node.type === 'text') {
     return editing ? (
-      <textarea className="card-editor" defaultValue={node.text ?? ''} {...typingProps} />
+      <CardTextEditor
+        boardPath={boardPath}
+        text={node.text ?? ''}
+        garden={garden}
+        onFinish={onFinish}
+      />
     ) : (
-      <div className="card-text">{node.text}</div>
+      <CardMarkdown
+        boardPath={boardPath}
+        text={node.text ?? ''}
+        garden={garden}
+        onToggleTask={onToggleTask}
+      />
     )
   }
 

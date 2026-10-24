@@ -247,7 +247,12 @@ function App(): React.JSX.Element {
         />
         <div className="content-body">
           {note && isBoard(note.path) ? (
-            <BoardEditor key={note.path} path={note.path} initialContent={note.content} />
+            <BoardEditor
+              key={note.path}
+              path={note.path}
+              initialContent={note.content}
+              garden={{ tree, open: openPath }}
+            />
           ) : note ? (
             <NoteEditor
               key={note.path}
