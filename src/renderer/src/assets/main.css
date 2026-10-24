@@ -510,7 +510,11 @@ html.crossfading::view-transition-new(root) {
   animation-duration: var(--crossfade-duration);
 }
 
+/* The garden view's zoom and Fit, bottom right (boards place theirs in .board-toolbars). */
 .garden-toolbar {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
   font-size: var(--nav-font-size);
 }
 
