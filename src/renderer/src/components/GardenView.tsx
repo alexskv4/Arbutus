@@ -616,7 +616,6 @@ function GardenView({
                 onOpen={onOpen}
                 onOpenPlot={onOpenPlot}
                 renaming={renaming?.kind === 'plot' ? renaming.path : null}
-                onStartRename={(plot) => startRename(plot, 'plot')}
                 onFinishRename={finishRename}
               />
             </div>
@@ -797,16 +796,15 @@ interface BedProps {
   nodes: TreeNode[]
   onOpen: (path: string) => void
   onOpenPlot: (path: string) => void
-  // The plot whose name is being edited, if any.
+  // The plot whose name is being edited (from the right-click menu), if any.
   renaming: string | null
-  onStartRename: (path: string) => void
   onFinishRename: (path: string, value: string, before: string) => void
 }
 
 // What grows in one folder: its seeds as one group, then its sub-plots.
 // packBeds sets its width.
 function Bed(props: BedProps): React.JSX.Element {
-  const { nodes, onOpen, onOpenPlot, renaming, onStartRename, onFinishRename } = props
+  const { nodes, onOpen, onOpenPlot, renaming, onFinishRename } = props
   const folders = nodes.filter((node) => node.kind === 'folder')
   const notes = nodes.filter((node) => node.kind !== 'folder')
 
@@ -843,17 +841,10 @@ function Bed(props: BedProps): React.JSX.Element {
               }
             />
           ) : (
-            // Clicking the name renames the plot; clicking anywhere else opens it.
-            <button
-              className="plot-name"
-              title="Rename"
-              onClick={(event) => {
-                event.stopPropagation()
-                onStartRename(folder.path)
-              }}
-            >
+            // Renaming is in the right-click menu; a click here opens the plot.
+            <span className="plot-name">
               <span>{folder.name}</span>
-            </button>
+            </span>
           )}
           <Bed {...props} nodes={folder.children ?? []} />
         </section>
