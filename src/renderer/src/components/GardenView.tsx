@@ -219,7 +219,7 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
           <button
             key={note.path}
             // Boards get their own marker, so they stand out from notes.
-            className={note.kind === 'board' ? 'seed board' : 'seed'}
+            className={note.kind === 'board' ? 'seed board-seed' : 'seed'}
             data-path={note.path}
             aria-label={name}
             onClick={(event) => {

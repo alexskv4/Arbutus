@@ -487,7 +487,8 @@ html.retiling::view-transition-new(root) {
   outline: none;
 }
 
-.seed.board {
+/* Not ".board": that's the board editor's canvas, and its styles would leak in. */
+.seed.board-seed {
   border-radius: var(--board-seed-radius);
 }
 
@@ -505,9 +506,6 @@ html.retiling::view-transition-new(root) {
   background-size: calc(var(--board-dot-spacing) * var(--board-zoom))
     calc(var(--board-dot-spacing) * var(--board-zoom));
   background-position: var(--board-x) var(--board-y);
-}
-
-.board {
   cursor: grab;
 }
 
