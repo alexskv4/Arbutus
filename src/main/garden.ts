@@ -2,7 +2,7 @@ import { app, dialog, ipcMain, net, protocol, shell } from 'electron'
 import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
-import type { TreeNode } from '../shared/types'
+import type { FoundTask, TreeNode } from '../shared/types'
 import { relocate } from './reorganize'
 
 let gardenRoot: string | null = null
@@ -148,6 +148,28 @@ async function readTree(root: string, dir: string): Promise<TreeNode[]> {
   )
 }
 
+// Unticked tasks that are due on a day or come round again (📅 or 🔁, as the
+// Obsidian Tasks plugin writes them), in every note in the garden.
+const DATED_TASK = /^\s*[-*+] \[ \]\s.*(?:🔁|📅)/u
+
+async function findTasks(root: string, dir: string): Promise<FoundTask[]> {
+  const found: FoundTask[] = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      found.push(...(await findTasks(root, full)))
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+      const path = relative(root, full).split(sep).join('/')
+      const lines = (await readFile(full, 'utf8')).split(/\r?\n/)
+      lines.forEach((text, line) => {
+        if (DATED_TASK.test(text)) found.push({ path, line, text })
+      })
+    }
+  }
+  return found
+}
+
 export function registerGardenHandlers(): void {
   ipcMain.handle('garden:open', async () => {
     const result = await dialog.showOpenDialog({
@@ -169,6 +191,11 @@ export function registerGardenHandlers(): void {
   ipcMain.handle('garden:tree', () => {
     const root = resolveInGarden('.')
     return readTree(root, root)
+  })
+
+  ipcMain.handle('garden:tasks', () => {
+    const root = resolveInGarden('.')
+    return findTasks(root, root)
   })
 
   ipcMain.handle('garden:read', (_event, path: string) => readFile(resolveInGarden(path), 'utf8'))

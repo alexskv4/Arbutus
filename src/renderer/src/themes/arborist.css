@@ -80,6 +80,41 @@
   --task-checked-background: #9cc27a;
   --task-check: #132011;
 
+  /* The greenhouse: lush plants in terracotta pots on wooden benches, under glass. */
+  --habit-leaf: #3f7d45;
+  --habit-leaf-light: #5c9e57;
+  --habit-leaf-dry: #8a6a3a;
+  --habit-leaf-dead: #6b4a2b;
+  --habit-stem: #35663a;
+  --habit-pot: #a5603a;
+  --habit-pot-rim: #c0754a;
+  --habit-soil: #3b2817;
+  --habit-soil-wet: #1f150b;
+  --habit-soil-dry: #8a7154;
+  --habit-water: #7fb8d8;
+  --habit-flower: #f0d78c;
+  --habit-flower-centre: #c9814a;
+  --habit-tulip: #d9544f;
+  --habit-tulip-light: #ef7a6c;
+  --habit-cactus: #5e8f5a;
+  --habit-cactus-light: #7fae73;
+  --habit-spine: #efe6c8;
+  --habit-cactus-flower: #e88aa8;
+  --habit-sunflower: #f2c13d;
+  --habit-sunflower-centre: #5a3d27;
+  --habit-thirsty-text: #e3b46a;
+  --habit-day: rgba(156, 194, 122, 0.08);
+  --habit-day-watered: #6aa86a;
+  --greenhouse-row-background: rgba(74, 52, 30, 0.22);
+  --greenhouse-bench: rgba(74, 52, 30, 0.3);
+  --greenhouse-bench-edge: #6b4a2b;
+  --greenhouse-check-border: #8f6640;
+  --greenhouse-check-done: #7fb8d8;
+  --greenhouse-plot-border: rgba(190, 225, 215, 0.45);
+  --greenhouse-plot-border-width: 2px;
+  --greenhouse-plot-background: rgba(160, 210, 200, 0.07);
+  --greenhouse-plot-panes: rgba(190, 225, 215, 0.12);
+
   --scrollbar-thumb: rgba(156, 194, 122, 0.2);
   --scrollbar-thumb-hover: rgba(156, 194, 122, 0.38);
   --panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);

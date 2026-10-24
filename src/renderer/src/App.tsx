@@ -3,6 +3,8 @@ import type { TreeNode } from '../../shared/types'
 import BoardEditor from './components/BoardEditor'
 import FileTree from './components/FileTree'
 import GardenView from './components/GardenView'
+import GreenhouseView from './components/GreenhouseView'
+import { GREENHOUSE } from './greenhouse/habits'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
 import Settings from './components/Settings'
@@ -256,7 +258,10 @@ function App(): React.JSX.Element {
           onNavigate={goToFolder}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={toggleSidebar}
-          onPlant={note ? undefined : plant}
+          // The greenhouse plants habits its own way.
+          onPlant={note || folder === GREENHOUSE ? undefined : plant}
+          inGreenhouse={!note && folder === GREENHOUSE}
+          onGreenhouse={() => goToFolder(GREENHOUSE)}
           onOpenSettings={() => setSettingsOpen(true)}
           onBack={history.at > 0 ? () => travel(-1) : undefined}
           onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}
@@ -275,6 +280,12 @@ function App(): React.JSX.Element {
               path={note.path}
               initialContent={note.content}
               garden={{ tree, open: openPath }}
+            />
+          ) : folder === GREENHOUSE ? (
+            <GreenhouseView
+              tree={tree}
+              onOpen={selectNote}
+              onPlanted={async () => setTree(await window.api.listTree())}
             />
           ) : (
             <GardenView

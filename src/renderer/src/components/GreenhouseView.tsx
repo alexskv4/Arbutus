@@ -1,0 +1,731 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { FoundTask, TreeNode } from '../../../shared/types'
+import { messageOf } from '../errors'
+import {
+  addDays,
+  daysBetween,
+  dayNumber,
+  monthName,
+  shortDate,
+  today as todayIs,
+  weekday,
+  type Day
+} from '../greenhouse/dates'
+import {
+  calendarStart,
+  GREENHOUSE,
+  habitFile,
+  habitState,
+  parseHabit,
+  unwater,
+  water,
+  PLANT_KINDS,
+  withPlant,
+  withSchedule,
+  type Habit,
+  type HabitState,
+  type PlantKind
+} from '../greenhouse/habits'
+import {
+  completeLine,
+  dueDay,
+  newTaskLine,
+  parseTask,
+  taskFields,
+  withFields,
+  type TaskFields
+} from '../greenhouse/recurring'
+import { describeSchedule, type Schedule } from '../greenhouse/schedule'
+import HabitPlant from './HabitPlant'
+import SchedulePicker from './SchedulePicker'
+import TaskEditor from './TaskEditor'
+
+// Where tasks added in the greenhouse go, unless another note is picked.
+const TASKS_NOTE = 'Tasks.md'
+
+// The greenhouse: where habits grow (habits.ts), and the list of what needs doing
+// today, habits and recurring tasks from every note (recurring.ts) alike.
+
+interface GreenhouseViewProps {
+  // The whole garden, to find the habits in the Greenhouse folder.
+  tree: TreeNode[]
+  // Opens a note (a habit's, or the one a task is in).
+  onOpen: (path: string) => void
+  // After a habit's planted: the garden's contents have changed.
+  onPlanted: () => Promise<void>
+}
+
+const STAGE_NAMES = ['Sprout', 'Seedling', 'Young plant', 'Grown', 'Flowering']
+// How many weeks a habit's calendar shows, at least.
+const CALENDAR_WEEKS = 18
+// Tasks due within this many days show under "Coming up".
+const COMING_UP_DAYS = 7
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// "today", "tomorrow", "in 3 days", or the date.
+function when(day: Day, on: Day): string {
+  const days = daysBetween(on, day)
+  if (days === 0) return 'today'
+  if (days === 1) return 'tomorrow'
+  if (days > 1 && days < 7) return `in ${days} days`
+  return shortDate(day)
+}
+
+function streakText(state: HabitState): string {
+  if (state.streak === 0) return ''
+  if (state.streakUnit === 'day') return `${plural(state.streak, 'day')} in a row`
+  if (state.streakUnit === 'week') return `${plural(state.streak, 'week')} in a row`
+  return `${state.streak} in a row`
+}
+
+function statusText(state: HabitState, on: Day): string {
+  if (state.wateredToday) return 'Watered today'
+  if (state.thirst > 0) {
+    return `Thirsty: missed ${state.thirst === 3 ? '3+' : state.thirst}`
+  }
+  if (state.thisWeek && state.due)
+    return `${state.thisWeek.done} of ${state.thisWeek.aim} this week`
+  if (state.due) return 'Due today'
+  return state.nextDue ? `Next ${when(state.nextDue, on)}` : ''
+}
+
+// A task line found in a note, read.
+interface TaskItem {
+  found: FoundTask
+  title: string
+  due: Day
+  repeat?: string
+}
+
+function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React.JSX.Element {
+  const [day, setDay] = useState(todayIs)
+  // Each habit note's text, by path.
+  const [texts, setTexts] = useState<Record<string, string>>({})
+  const [found, setFound] = useState<FoundTask[]>([])
+  const [planting, setPlanting] = useState(false)
+  // The habit whose details are open.
+  const [open, setOpen] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  // The task dialog: adding one, or changing one from the list.
+  const [taskDialog, setTaskDialog] = useState<
+    { kind: 'new' } | { kind: 'edit'; task: TaskItem } | null
+  >(null)
+  // The habit just watered, for a moment, so its plant can perk up.
+  const [justWatered, setJustWatered] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!justWatered) return
+    const timer = setTimeout(() => setJustWatered(null), 800)
+    return () => clearTimeout(timer)
+  }, [justWatered])
+
+  // Midnight moves everything on a day.
+  useEffect(() => {
+    const timer = setInterval(() => setDay(todayIs()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const paths = useMemo(() => {
+    const folder = tree.find((node) => node.kind === 'folder' && node.path === GREENHOUSE)
+    return (folder?.children ?? []).filter((node) => node.kind === 'note').map((node) => node.path)
+  }, [tree])
+
+  useEffect(() => {
+    let live = true
+    Promise.all(paths.map(async (path) => [path, await window.api.readFile(path)] as const))
+      .then((read) => live && setTexts(Object.fromEntries(read)))
+      .catch(console.error)
+    return () => {
+      live = false
+    }
+  }, [paths])
+
+  const loadTasks = (): void => {
+    window.api.findTasks().then(setFound).catch(console.error)
+  }
+  useEffect(() => {
+    window.api.findTasks().then(setFound).catch(console.error)
+  }, [])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  const habits = paths
+    .filter((path) => texts[path] !== undefined)
+    .map((path) => parseHabit(path, texts[path]))
+  const states = new Map(habits.map((habit) => [habit.path, habitState(habit, day)]))
+
+  // Saves a habit note's new text (after watering, or a new schedule).
+  const save = (path: string, text: string): void => {
+    setTexts((current) => ({ ...current, [path]: text }))
+    window.api.writeFile(path, text).catch((error) => setNotice(messageOf(error)))
+  }
+
+  // Waters `habit` on `on`, or takes it back if it was.
+  const toggle = (habit: Habit, on: Day): void => {
+    const text = texts[habit.path]
+    if (!habit.days.includes(on)) {
+      save(habit.path, water(text, on))
+      if (on === day) setJustWatered(habit.path)
+      return
+    }
+    const result = unwater(text, on)
+    if (result.kept) {
+      setNotice(`${shortDate(on)} has a note written by it, so it's kept. Edit it in the note.`)
+    }
+    if (result.text !== text) save(habit.path, result.text)
+  }
+
+  const tasks = found
+    .flatMap((item): TaskItem[] => {
+      const task = parseTask(item.text)
+      const due = task && dueDay(task, day)
+      if (!task || !due) return []
+      return [
+        { found: item, title: task.title, due, ...(task.repeat && { repeat: task.repeat.written }) }
+      ]
+    })
+    .sort((a, b) => a.due.localeCompare(b.due))
+  const dueTasks = tasks.filter((task) => task.due <= day)
+  const comingUp = tasks.filter(
+    (task) => task.due > day && daysBetween(day, task.due) <= COMING_UP_DAYS
+  )
+
+  // Changes a task's line in its note into `change`'s lines (none to remove it).
+  const changeTask = async (
+    task: TaskItem,
+    change: (line: string) => string[] | null
+  ): Promise<void> => {
+    try {
+      const text = await window.api.readFile(task.found.path)
+      const eol = text.includes('\r\n') ? '\r\n' : '\n'
+      const lines = text.split(/\r?\n/)
+      // Where it is now, in case the note's changed since it was found.
+      const at =
+        lines[task.found.line] === task.found.text
+          ? task.found.line
+          : lines.indexOf(task.found.text)
+      const replaced = at >= 0 && change(lines[at])
+      if (replaced) {
+        lines.splice(at, 1, ...replaced)
+        await window.api.writeFile(task.found.path, lines.join(eol))
+      }
+    } catch (error) {
+      setNotice(messageOf(error))
+    }
+    loadTasks()
+  }
+
+  // Ticks a task off in its note (a recurring one gets its next one added).
+  const complete = (task: TaskItem): Promise<void> =>
+    changeTask(task, (line) => completeLine(line, day))
+
+  // The notes a new task could go in: a "Tasks" note first (made if need be),
+  // then every other note, apart from the habits.
+  const notes = useMemo(() => {
+    const all: { path: string; label: string }[] = []
+    const walk = (nodes: TreeNode[]): void => {
+      for (const node of nodes) {
+        if (node.kind === 'folder' && node.path !== GREENHOUSE) walk(node.children ?? [])
+        if (node.kind === 'note' && node.path !== TASKS_NOTE) {
+          all.push({ path: node.path, label: node.path.replace(/\.md$/i, '') })
+        }
+      }
+    }
+    walk(tree)
+    const hasTasks = tree.some((node) => node.path === TASKS_NOTE)
+    return [{ path: TASKS_NOTE, label: hasTasks ? 'Tasks' : 'Tasks (a new note)' }, ...all]
+  }, [tree])
+
+  // Adds a new task to the end of `note`, making the Tasks note if it's that.
+  const addTask = async (fields: TaskFields, note: string): Promise<void> => {
+    try {
+      const made = note === TASKS_NOTE && !tree.some((node) => node.path === TASKS_NOTE)
+      if (made) await window.api.plant('', 'note', 'Tasks')
+      const text = await window.api.readFile(note)
+      const eol = text.includes('\r\n') ? '\r\n' : '\n'
+      const kept = text.replace(/\s+$/, '')
+      // Under the last line, or a blank line after a heading or paragraph.
+      const lastLine = kept.split(/\r?\n/).pop() ?? ''
+      const gap = kept === '' ? '' : parseTask(lastLine) ? eol : eol + eol
+      await window.api.writeFile(note, kept + gap + newTaskLine(fields) + eol)
+      if (made) await onPlanted()
+    } catch (error) {
+      setNotice(messageOf(error))
+    }
+    loadTasks()
+  }
+
+  const todayHabits = habits.filter((habit) => {
+    const state = states.get(habit.path)!
+    return state.due || state.wateredToday
+  })
+  const watered = todayHabits.filter((habit) => states.get(habit.path)!.wateredToday).length
+  const opened = habits.find((habit) => habit.path === open)
+
+  return (
+    <div className="greenhouse">
+      <header className="greenhouse-header">
+        <div>
+          <h1>Greenhouse</h1>
+          <p className="greenhouse-summary">
+            {habits.length === 0
+              ? 'Nothing growing yet.'
+              : todayHabits.length === 0
+                ? 'Nothing needs watering today.'
+                : watered === todayHabits.length
+                  ? 'Everything watered today.'
+                  : `${watered} of ${todayHabits.length} watered today.`}
+            {dueTasks.length > 0 && ` ${plural(dueTasks.length, 'task')} to do.`}
+          </p>
+        </div>
+        <div className="greenhouse-header-buttons">
+          <button className="greenhouse-add-task" onClick={() => setTaskDialog({ kind: 'new' })}>
+            + Add task
+          </button>
+          <button className="greenhouse-plant" onClick={() => setPlanting(true)}>
+            + Plant a habit
+          </button>
+        </div>
+      </header>
+
+      {taskDialog?.kind === 'new' && (
+        <TaskEditor
+          heading="New task"
+          initial={{ title: '', due: day }}
+          notes={notes}
+          onSave={(fields, note) => {
+            setTaskDialog(null)
+            addTask(fields, note ?? TASKS_NOTE)
+          }}
+          onClose={() => setTaskDialog(null)}
+        />
+      )}
+      {taskDialog?.kind === 'edit' && (
+        <TaskEditor
+          heading="Edit task"
+          initial={taskFields(taskDialog.task.found.text) ?? { title: taskDialog.task.title }}
+          onSave={(fields) => {
+            setTaskDialog(null)
+            changeTask(taskDialog.task, (line) => [withFields(line, fields)])
+          }}
+          onDelete={() => {
+            setTaskDialog(null)
+            changeTask(taskDialog.task, () => [])
+          }}
+          onClose={() => setTaskDialog(null)}
+        />
+      )}
+
+      {planting && (
+        <PlantHabit
+          onCancel={() => setPlanting(false)}
+          onPlant={async (name, schedule) => {
+            // The Greenhouse folder is made the first time.
+            if (!tree.some((node) => node.path === GREENHOUSE)) {
+              await window.api.plant('', 'folder', GREENHOUSE).catch(() => {})
+            }
+            const path = await window.api.plant(GREENHOUSE, 'note', name)
+            await window.api.writeFile(path, habitFile(name.trim(), schedule))
+            setPlanting(false)
+            await onPlanted()
+          }}
+        />
+      )}
+
+      {/* The habits, with what's to do beside them. */}
+      <div className="greenhouse-columns">
+        {habits.length > 0 && (
+          <section className="greenhouse-section greenhouse-habits">
+            <h2>Habits</h2>
+            <div className="greenhouse-bench">
+              {habits.map((habit) => {
+                const state = states.get(habit.path)!
+                return (
+                  <article
+                    key={habit.path}
+                    className={[
+                      'habit-pot',
+                      state.due && 'due',
+                      state.thirst > 0 && 'thirsty',
+                      justWatered === habit.path && 'just-watered'
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <button
+                      className="habit-pot-plant"
+                      aria-label={
+                        state.wateredToday
+                          ? `Watered ${habit.name} today: undo`
+                          : `Water ${habit.name}`
+                      }
+                      title={state.wateredToday ? 'Watered today (tap to undo)' : 'Water it'}
+                      onClick={() => toggle(habit, day)}
+                    >
+                      <HabitPlant
+                        kind={habit.plant}
+                        stage={state.stage}
+                        thirst={state.thirst}
+                        wateredToday={state.wateredToday}
+                      />
+                    </button>
+                    <button className="habit-pot-name" onClick={() => setOpen(habit.path)}>
+                      {habit.name}
+                    </button>
+                    <p className="habit-pot-status">{statusText(state, day)}</p>
+                    <p className="habit-pot-streak">
+                      {streakText(state) || describeSchedule(habit.schedule)}
+                    </p>
+                    <button
+                      className="habit-water"
+                      role="checkbox"
+                      aria-checked={state.wateredToday}
+                      onClick={() => toggle(habit, day)}
+                    >
+                      {state.wateredToday ? 'Watered' : 'Water'}
+                    </button>
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {(dueTasks.length > 0 || comingUp.length > 0) && (
+          <div className="greenhouse-tasks">
+            {dueTasks.length > 0 && (
+              <section className="greenhouse-section">
+                <h2>To do today</h2>
+                <ul className="greenhouse-list">
+                  {dueTasks.map((task) => (
+                    <TaskRow
+                      key={`${task.found.path}:${task.found.line}`}
+                      task={task}
+                      on={day}
+                      onComplete={complete}
+                      onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {comingUp.length > 0 && (
+              <section className="greenhouse-section">
+                <h2>Coming up</h2>
+                <ul className="greenhouse-list">
+                  {comingUp.map((task) => (
+                    <TaskRow
+                      key={`${task.found.path}:${task.found.line}`}
+                      task={task}
+                      on={day}
+                      onComplete={complete}
+                      onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+
+      {habits.length === 0 && !planting && (
+        <p className="greenhouse-empty">
+          Habits grow here. Plant one, water it each time you do it, and watch it grow.
+          <br />
+          Tasks with a date show up here too: add one here, or give any to-do in a note a date.
+        </p>
+      )}
+
+      {opened && (
+        <HabitDetails
+          habit={opened}
+          state={states.get(opened.path)!}
+          on={day}
+          onToggle={(on) => toggle(opened, on)}
+          onSchedule={(schedule) => save(opened.path, withSchedule(texts[opened.path], schedule))}
+          onPlant={(kind) => save(opened.path, withPlant(texts[opened.path], kind))}
+          onOpenNote={() => onOpen(opened.path)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+
+      {notice && (
+        <p className="garden-problem" role="status">
+          {notice}
+        </p>
+      )}
+    </div>
+  )
+}
+
+interface TaskRowProps {
+  task: TaskItem
+  on: Day
+  onComplete: (task: TaskItem) => void
+  // Opens the task dialog to change it.
+  onEdit: (task: TaskItem) => void
+  onOpen: (path: string) => void
+}
+
+function TaskRow({ task, on, onComplete, onEdit, onOpen }: TaskRowProps): React.JSX.Element {
+  const late = daysBetween(task.due, on)
+  const note = (task.found.path.split('/').pop() ?? '').replace(/\.md$/i, '')
+  return (
+    <li className={late > 0 ? 'late' : undefined}>
+      <button
+        className="greenhouse-check"
+        role="checkbox"
+        aria-checked={false}
+        aria-label={`Done: ${task.title}`}
+        onClick={() => onComplete(task)}
+      />
+      <button
+        className="greenhouse-item-name"
+        title="Change the date or how often it repeats"
+        onClick={() => onEdit(task)}
+      >
+        {task.title || '(untitled task)'}
+      </button>
+      <span className="greenhouse-item-detail">
+        {late > 0 ? `${plural(late, 'day')} late` : when(task.due, on)}
+        {task.repeat && ` · ↻ ${task.repeat}`}
+        {' · '}
+        <button className="greenhouse-note-link" onClick={() => onOpen(task.found.path)}>
+          {note}
+        </button>
+      </span>
+    </li>
+  )
+}
+
+interface PlantHabitProps {
+  onPlant: (name: string, schedule: Schedule) => Promise<void>
+  onCancel: () => void
+}
+
+function PlantHabit({ onPlant, onCancel }: PlantHabitProps): React.JSX.Element {
+  const [name, setName] = useState('')
+  const [schedule, setSchedule] = useState<Schedule>({ kind: 'interval', unit: 'day', every: 1 })
+  const [error, setError] = useState<string | null>(null)
+
+  return (
+    <form
+      className="greenhouse-planting"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        try {
+          await onPlant(name, schedule)
+        } catch (caught) {
+          setError(messageOf(caught))
+        }
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && onCancel()}
+    >
+      <input
+        className="plant-name"
+        value={name}
+        onChange={(event) => {
+          setName(event.target.value)
+          setError(null)
+        }}
+        placeholder="What's the habit? (Stretch, Read, Practise piano…)"
+        aria-label="Habit name"
+        autoFocus
+      />
+      <SchedulePicker value={schedule} onChange={(next) => next && setSchedule(next)} />
+      {error && <p className="plant-error">{error}</p>}
+      <div className="greenhouse-planting-buttons">
+        <button type="button" className="plant-kind" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="plant-submit" disabled={!name.trim()}>
+          Plant
+        </button>
+      </div>
+    </form>
+  )
+}
+
+interface HabitDetailsProps {
+  habit: Habit
+  state: HabitState
+  on: Day
+  onToggle: (day: Day) => void
+  onSchedule: (schedule: Schedule) => void
+  onPlant: (kind: PlantKind) => void
+  onOpenNote: () => void
+  onClose: () => void
+}
+
+const PLANT_NAMES: Record<PlantKind, string> = {
+  sprig: 'Sprig',
+  fern: 'Fern',
+  tulip: 'Tulip',
+  cactus: 'Cactus',
+  sunflower: 'Sunflower'
+}
+
+// A habit up close: how it's doing, its calendar (tap a day to fill it in or take
+// it back), and its schedule.
+function HabitDetails(props: HabitDetailsProps): React.JSX.Element {
+  const { habit, state, on, onToggle, onSchedule, onPlant, onOpenNote, onClose } = props
+  const [schedule, setSchedule] = useState(habit.schedule)
+  const changed = describeSchedule(schedule) !== describeSchedule(habit.schedule)
+  const start = calendarStart(habit, on, CALENDAR_WEEKS)
+  const weeks = Math.floor(daysBetween(start, on) / 7) + 1
+  const done = new Set(habit.days)
+  // Escape closes it, wherever the focus is.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  // The newest weeks are at the right: start scrolled there.
+  const calendar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (calendar.current) calendar.current.scrollLeft = calendar.current.scrollWidth
+  }, [])
+  const scheduledOn = (day: Day): boolean =>
+    habit.schedule.kind !== 'weekdays' || habit.schedule.days.includes(weekday(day))
+
+  return (
+    <div
+      className="settings-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="habit-details" role="dialog" aria-label={habit.name}>
+        <header className="habit-details-header">
+          <HabitPlant
+            kind={habit.plant}
+            stage={state.stage}
+            thirst={state.thirst}
+            wateredToday={state.wateredToday}
+          />
+          <div>
+            <h2>{habit.name}</h2>
+            <p>
+              {STAGE_NAMES[state.stage]} · watered {plural(state.total, 'time')}
+              {state.streak > 0 && ` · ${streakText(state)}`}
+            </p>
+            <p>{statusText(state, on)}</p>
+          </div>
+          <button className="nav-button" onClick={onClose} aria-label="Close" autoFocus>
+            ✕
+          </button>
+        </header>
+
+        <div
+          ref={calendar}
+          className="habit-calendar"
+          style={{ '--weeks': weeks } as React.CSSProperties}
+        >
+          {/* Which row is which day, kept in view as the weeks scroll. */}
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, row) => (
+            <span
+              key={row}
+              className="habit-calendar-label"
+              style={{ gridRow: row + 2, gridColumn: 1 }}
+            >
+              {label}
+            </span>
+          ))}
+          {/* The month, over the week each one starts in (and the first week, unless a
+              month starts in the very next one, where the two names would crowd). */}
+          {Array.from({ length: weeks }, (_, week) => {
+            const firstOfMonth = (w: number): Day | undefined =>
+              Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)).find((day) =>
+                day.endsWith('-01')
+              )
+            const monday = addDays(start, week * 7)
+            const label = week === 0 && !firstOfMonth(1) ? monday : firstOfMonth(week)
+            return (
+              label && (
+                <span
+                  key={monday}
+                  className="habit-calendar-month"
+                  style={{ gridRow: 1, gridColumn: week + 2 }}
+                >
+                  {monthName(label)}
+                </span>
+              )
+            )
+          })}
+          {Array.from({ length: weeks * 7 }, (_, i) => {
+            // A week down each column, Monday at the top.
+            const cell = addDays(start, i)
+            const future = dayNumber(cell) > dayNumber(on)
+            return (
+              <button
+                key={cell}
+                className={[
+                  'habit-day',
+                  done.has(cell) && 'watered',
+                  cell === on && 'today',
+                  !scheduledOn(cell) && 'off'
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={{ gridRow: (i % 7) + 2, gridColumn: Math.floor(i / 7) + 2 }}
+                disabled={future}
+                title={`${shortDate(cell)}${done.has(cell) ? ': watered' : ''}`}
+                aria-label={`${shortDate(cell)}${done.has(cell) ? ', watered' : ''}`}
+                onClick={() => onToggle(cell)}
+              >
+                {Number(cell.slice(8))}
+              </button>
+            )
+          })}
+        </div>
+        <p className="habit-calendar-hint">Tap a day to fill it in, or to take it back.</p>
+
+        <h3>Plant</h3>
+        <div className="plant-picker" role="radiogroup" aria-label="What it grows as">
+          {PLANT_KINDS.map((kind) => (
+            <button
+              key={kind}
+              role="radio"
+              aria-checked={habit.plant === kind}
+              className={habit.plant === kind ? 'plant-choice selected' : 'plant-choice'}
+              onClick={() => onPlant(kind)}
+            >
+              {/* Grown and healthy, so the kinds are easy to tell apart. */}
+              <HabitPlant kind={kind} stage={3} thirst={0} wateredToday={false} />
+              <span>{PLANT_NAMES[kind]}</span>
+            </button>
+          ))}
+        </div>
+
+        <h3>How often</h3>
+        <SchedulePicker value={schedule} onChange={(next) => next && setSchedule(next)} />
+        {habit.unreadable && (
+          <p className="schedule-reading unreadable">
+            The note says “{habit.unreadable}”, which isn’t a schedule this app can read, so it’s
+            treated as every day.
+          </p>
+        )}
+        <div className="greenhouse-planting-buttons">
+          <button className="plant-kind" onClick={onOpenNote}>
+            Open its note
+          </button>
+          <button className="plant-submit" disabled={!changed} onClick={() => onSchedule(schedule)}>
+            Save schedule
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default GreenhouseView

@@ -6,9 +6,11 @@ import { EditorView } from '@codemirror/view'
 import { images } from '../editor/images'
 import { gardenFacet, links, type GardenAccess } from '../editor/links'
 import { slashCommands } from '../editor/slash'
-import { tasks } from '../editor/tasks'
+import { taskDialog, tasks } from '../editor/tasks'
 import { editorTheme } from '../editor/theme'
+import { taskFields, withFields } from '../greenhouse/recurring'
 import { useAutosave } from '../useAutosave'
+import TaskEditor from './TaskEditor'
 
 interface NoteEditorProps {
   path: string
@@ -28,6 +30,9 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
   // when the garden changes without rebuilding the rest of the editor.
   const [gardenSlot] = useState(() => new Compartment())
   const [initialGarden] = useState(garden)
+  // The task whose date and repeat are being set (tasks.ts opens the dialog), by
+  // line number, and what the line said then.
+  const [editingTask, setEditingTask] = useState<{ line: number; text: string } | null>(null)
   const extensions = useMemo(
     // GitHub Flavored Markdown: task lists, tables, strikethrough, bare links.
     () => [
@@ -35,6 +40,7 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
       EditorView.lineWrapping,
       editorTheme,
       tasks,
+      taskDialog.of((view, line) => setEditingTask({ line, text: view.state.doc.line(line).text })),
       gardenSlot.of(gardenFacet.of(initialGarden)),
       links(path),
       images(path),
@@ -47,17 +53,47 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
   }, [garden, gardenSlot])
   const save = useAutosave(path)
 
+  // Puts the task dialog's answer back into the line (or takes the line out), as
+  // one edit, so it can be undone.
+  const finishTask = (lines: string[] | null): void => {
+    const view = editor.current?.view
+    const editing = editingTask
+    setEditingTask(null)
+    if (!view || !editing || lines === null) return
+    const line = view.state.doc.line(editing.line)
+    if (line.text !== editing.text) return
+    view.dispatch(
+      lines.length > 0
+        ? { changes: { from: line.from, to: line.to, insert: lines.join(view.state.lineBreak) } }
+        : { changes: { from: line.from, to: Math.min(line.to + 1, view.state.doc.length) } }
+    )
+    view.focus()
+  }
+
+  const fields = editingTask && taskFields(editingTask.text)
+
   return (
-    <CodeMirror
-      ref={editor}
-      className="note-editor"
-      value={initialContent}
-      onChange={(value) => save(eol === '\n' ? value : value.replace(/\n/g, eol))}
-      extensions={extensions}
-      theme="none"
-      basicSetup={{ lineNumbers: false, foldGutter: false }}
-      autoFocus
-    />
+    <>
+      <CodeMirror
+        ref={editor}
+        className="note-editor"
+        value={initialContent}
+        onChange={(value) => save(eol === '\n' ? value : value.replace(/\n/g, eol))}
+        extensions={extensions}
+        theme="none"
+        basicSetup={{ lineNumbers: false, foldGutter: false }}
+        autoFocus
+      />
+      {editingTask && fields && (
+        <TaskEditor
+          heading={fields.title ? 'Task' : 'New task'}
+          initial={fields}
+          onSave={(next) => finishTask([withFields(editingTask.text, next)])}
+          onDelete={fields.title ? () => finishTask([]) : undefined}
+          onClose={() => finishTask(null)}
+        />
+      )}
+    </>
   )
 }
 

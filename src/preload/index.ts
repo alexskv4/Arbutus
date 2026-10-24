@@ -6,6 +6,7 @@ const api: GardenApi = {
   openGarden: () => ipcRenderer.invoke('garden:open'),
   restoreGarden: () => ipcRenderer.invoke('garden:restore'),
   listTree: () => ipcRenderer.invoke('garden:tree'),
+  findTasks: () => ipcRenderer.invoke('garden:tasks'),
   readFile: (path) => ipcRenderer.invoke('garden:read', path),
   writeFile: (path, content) => ipcRenderer.invoke('garden:write', path, content),
   plant: (folder, kind, name) => ipcRenderer.invoke('garden:plant', folder, kind, name),

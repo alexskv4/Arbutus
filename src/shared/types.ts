@@ -9,12 +9,21 @@ export interface TreeNode {
   children?: TreeNode[]
 }
 
+// A task line found in a note: which note, which line (from 0), and the line itself.
+export interface FoundTask {
+  path: string
+  line: number
+  text: string
+}
+
 export interface GardenApi {
   // Shows a folder picker. Resolves to the chosen folder, or null if cancelled.
   openGarden: () => Promise<string | null>
   // Reopens the garden from last time. Resolves to null if there isn't one.
   restoreGarden: () => Promise<string | null>
   listTree: () => Promise<TreeNode[]>
+  // Every unticked task with a due date (📅) or a repeat (🔁), in every note.
+  findTasks: () => Promise<FoundTask[]>
   readFile: (path: string) => Promise<string>
   writeFile: (path: string, content: string) => Promise<void>
   // Creates a note or board (seeds) or a folder (plot) named `name` inside `folder`

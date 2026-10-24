@@ -5,6 +5,8 @@ import type { GardenAccess } from '../editor/links'
 import { folderOf, gardenUrl, seedName } from '../files'
 import ArrangeBar, { type Arrangement } from './ArrangeBar'
 import { CardMarkdown, CardTextEditor } from './CardText'
+import { today } from '../greenhouse/dates'
+import { completeLine } from '../greenhouse/recurring'
 import { THUMBNAIL_WIDTH, thumbnail } from '../thumbnails'
 import { useAutosave } from '../useAutosave'
 
@@ -898,11 +900,20 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   }
 
   // Ticks or unticks the task in a text card whose list item starts at `offset`:
-  // swaps the character between its brackets, as in a note.
+  // swaps the character between its brackets, as in a note (and a recurring task
+  // ticked off gets its next one on the line above).
   const toggleTask = (id: string, offset: number): void => {
     const text = latest.current.find((node) => node.id === id)?.text ?? ''
     const marker = /\[( |x|X)\]/.exec(text.slice(offset))
     if (!marker) return
+    const lineStart = text.lastIndexOf('\n', offset - 1) + 1
+    const lineEnd = text.indexOf('\n', offset) < 0 ? text.length : text.indexOf('\n', offset)
+    const recurring =
+      marker[1] === ' ' ? completeLine(text.slice(lineStart, lineEnd), today()) : null
+    if (recurring && recurring.length > 1) {
+      edit(id, { text: text.slice(0, lineStart) + recurring.join('\n') + text.slice(lineEnd) })
+      return
+    }
     const at = offset + marker.index + 1
     edit(id, { text: text.slice(0, at) + (marker[1] === ' ' ? 'x' : ' ') + text.slice(at + 1) })
   }

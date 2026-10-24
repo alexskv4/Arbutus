@@ -8,7 +8,9 @@ import {
 import { markdownLanguage } from '@codemirror/lang-markdown'
 import type { Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { today } from '../greenhouse/dates'
 import { insertImages } from './images'
+import { taskDialog } from './tasks'
 
 // The slash menu: type "/" at the start of a line or after a space, pick a command,
 // and the "/command" is replaced with plain markdown. ${...} in a snippet marks where
@@ -26,14 +28,6 @@ interface Command {
   block?: boolean
 }
 
-// Today in local time, as YYYY-MM-DD (toISOString would give the UTC date, which is
-// tomorrow for part of the day in many time zones).
-function today(): string {
-  const now = new Date()
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
-
 function commands(notePath: string): Command[] {
   return [
     { label: 'Heading 1', detail: '#', type: 'h1', insert: '# ${}', block: true },
@@ -42,6 +36,18 @@ function commands(notePath: string): Command[] {
     { label: 'Bulleted list', detail: '-', type: 'bullet', insert: '- ${}', block: true },
     { label: 'Numbered list', detail: '1.', type: 'number', insert: '1. ${}', block: true },
     { label: 'To-do', detail: '- [ ]', type: 'todo', insert: '- [ ] ${}', block: true },
+    {
+      label: 'To-do with a date',
+      detail: 'date, repeat',
+      type: 'todo',
+      block: true,
+      // A new task, straight into the task dialog to say what, when and how often.
+      // Dated tasks show in the greenhouse (greenhouse/recurring.ts).
+      insert: (view, from, to) => {
+        view.dispatch({ changes: { from, to, insert: '- [ ] ' }, selection: { anchor: from + 6 } })
+        view.state.facet(taskDialog)?.(view, view.state.doc.lineAt(from).number)
+      }
+    },
     { label: 'Quote', detail: '>', type: 'quote', insert: '> ${}', block: true },
     {
       label: 'Callout',

@@ -4,6 +4,7 @@ import { IDENTITY, zoomAround, type Camera } from '../camera'
 import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName } from '../files'
+import { GREENHOUSE } from '../greenhouse/habits'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
 // down for a crowded one. Past MIN_ZOOM it scrolls instead.
@@ -815,7 +816,8 @@ function Bed(props: BedProps): React.JSX.Element {
       {folders.map((folder) => (
         <section
           key={folder.path}
-          className="plot"
+          // The greenhouse, where habits grow, is drawn as glass.
+          className={folder.path === GREENHOUSE ? 'plot greenhouse-plot' : 'plot'}
           data-path={folder.path}
           onClick={(event) => {
             // Only the innermost plot under the click should open.
