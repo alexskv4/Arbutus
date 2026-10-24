@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { zoomAround, type Camera } from '../camera'
 import type { GardenAccess } from '../editor/links'
 import { folderOf, gardenUrl, seedName } from '../files'
+import ArrangeBar, { type Arrangement } from './ArrangeBar'
 import { CardMarkdown, CardTextEditor } from './CardText'
 import { THUMBNAIL_WIDTH, thumbnail } from '../thumbnails'
 import { useAutosave } from '../useAutosave'
@@ -48,6 +49,8 @@ const NEW_IMAGE_SIZE = 320
 const NEW_TEXT = { width: 260, height: 140 }
 // Space a new group leaves around its cards; more at the top for the label.
 const GROUP_PADDING = 40
+// The gap between cards tidied into a grid: the board's dot spacing.
+const TIDY_GAP = 24
 const MIN_ZOOM = 0.1
 const MAX_ZOOM = 4
 // Space left around the cards when fitting them in view.
@@ -55,6 +58,9 @@ const FIT_MARGIN = 48
 // Images this far outside the view (as a share of its size) count as in view, so
 // they're already sharp when panned to.
 const VIEW_MARGIN = 0.25
+// How close (in screen pixels) an edge or centre has to come to another card's to
+// snap into line with it.
+const SNAP_REACH = 8
 // How many steps Ctrl+Z can go back.
 const HISTORY_LIMIT = 200
 
@@ -133,6 +139,54 @@ function growGroups(all: CanvasNode[], moved: Set<string>): CanvasNode[] {
   })
 }
 
+// Lining cards up. A box's lines are its two edges and its centre, across (x) or
+// down (y).
+const linesX = (box: Box): number[] => [box.x, box.x + box.width / 2, box.x + box.width]
+const linesY = (box: Box): number[] => [box.y, box.y + box.height / 2, box.y + box.height]
+
+// The nudge that puts one of `mine` exactly on one of `theirs`: the smallest, as
+// long as it's within `reach`. Zero when there's none.
+function snapBy(mine: number[], theirs: number[], reach: number): number {
+  let best = 0
+  let closest = reach
+  for (const line of mine) {
+    for (const other of theirs) {
+      if (Math.abs(other - line) <= closest) {
+        closest = Math.abs(other - line)
+        best = other - line
+      }
+    }
+  }
+  return best
+}
+
+// A line drawn across the board where things line up: `at` on one axis, running
+// `from`–`to` on the other.
+interface Guide {
+  axis: 'x' | 'y'
+  at: number
+  from: number
+  to: number
+}
+
+// Guides for each of `box`'s lines (only those in `mineX` / `mineY`) that lines up
+// with any of `others`, running from end to end of everything lined up on it.
+function guidesFor(box: Box, mineX: number[], mineY: number[], others: Box[]): Guide[] {
+  const guides: Guide[] = []
+  const add = (axis: 'x' | 'y', at: number): void => {
+    const lines = axis === 'x' ? linesX : linesY
+    const lined = others.filter((other) => lines(other).some((line) => Math.abs(line - at) < 1))
+    if (lined.length === 0 || guides.some((g) => g.axis === axis && g.at === at)) return
+    const ends = [box, ...lined].flatMap((b) =>
+      axis === 'x' ? [b.y, b.y + b.height] : [b.x, b.x + b.width]
+    )
+    guides.push({ axis, at, from: Math.min(...ends), to: Math.max(...ends) })
+  }
+  mineX.forEach((at) => add('x', at))
+  mineY.forEach((at) => add('y', at))
+  return guides
+}
+
 // True if the card text under `target` (drawn, or being edited) can still scroll by
 // `deltaY`: down when there's more below, up when there's more above.
 function canScroll(target: Element, deltaY: number): boolean {
@@ -207,6 +261,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   const [selectMode, setSelectMode] = useState(false)
   // Groups the cards being dragged would go into, if dropped now.
   const [dropInto, setDropInto] = useState<string[]>([])
+  // What a card being moved or resized has snapped into line with.
+  const [guides, setGuides] = useState<Guide[]>([])
   const latest = useRef(nodes)
   // Fingers on the board, in viewport pixels, and the pinch they started (if two).
   const touches = useRef(new Map<number, Point>())
@@ -348,16 +404,18 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   }, [])
 
   // Follows the pointer across the whole window until it's released, calling
-  // `onMove` with how far it has travelled on screen.
+  // `onMove` with how far it has travelled on screen (and the event, for keys held).
   // `onEnd` is told whether the drag was cut short by a pinch.
   const track = (
     event: React.PointerEvent,
-    onMove: (dx: number, dy: number) => void,
+    onMove: (dx: number, dy: number, pointer: PointerEvent) => void,
     onEnd?: (cancelled: boolean) => void
   ): void => {
     const { clientX: x0, clientY: y0, pointerId } = event
     const move = (pointer: PointerEvent): void => {
-      if (pointer.pointerId === pointerId) onMove(pointer.clientX - x0, pointer.clientY - y0)
+      if (pointer.pointerId === pointerId) {
+        onMove(pointer.clientX - x0, pointer.clientY - y0, pointer)
+      }
     }
     const finish = (cancelled: boolean): void => {
       window.removeEventListener('pointermove', move)
@@ -449,6 +507,35 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
 
     // Stops the middle button's autoscroll.
     if (event.button === 1) event.preventDefault()
+    startPanning(event, () => setSelected([]))
+  }
+
+  // On a card: drag to pan, as on empty space (cards move by their grip), and a
+  // click without moving selects it. In select mode / with Ctrl or Shift, it's
+  // added to or removed from the selection instead.
+  const startOnCard = (event: React.PointerEvent, id: string): void => {
+    // The middle button pans from the board itself.
+    if (event.button !== 0) return
+    // Grabbing a card's scrollbar scrolls it, rather than panning.
+    const target = event.target as HTMLElement
+    if (target.clientWidth > 0 && event.nativeEvent.offsetX > target.clientWidth) {
+      event.stopPropagation()
+      return
+    }
+    event.stopPropagation()
+    if (touches.current.size > 1) return
+    // The card being edited keeps its own clicks (CardText.tsx), so a click that
+    // gets here is somewhere else: that edit is done.
+    stopEditing()
+    if (addsToSelection(event)) {
+      setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
+      return
+    }
+    startPanning(event, () => setSelected([id]))
+  }
+
+  // Drags the board around under the pointer. `onClick` is for letting go without moving.
+  const startPanning = (event: React.PointerEvent, onClick: () => void): void => {
     const start = camera
     let moved = false
     setPanning(true)
@@ -460,7 +547,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       },
       (cancelled) => {
         setPanning(false)
-        if (!moved && !cancelled) setSelected([])
+        if (!moved && !cancelled) onClick()
       }
     )
   }
@@ -501,21 +588,14 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     )
   }
 
-  // Click a card to select it (in select mode, or with Shift/Ctrl, it's added or
-  // removed instead), then drag to move the whole selection; groups bring the
-  // cards inside them. Dropped onto a group, cards go into it: it grows to fit.
+  // Grab a card's grip to move it, along with the rest of the selection if it's
+  // selected (in select mode, or with Shift/Ctrl, it's added or removed instead);
+  // groups bring the cards inside them. Dropped onto a group, cards go into it: it
+  // grows to fit.
   const startMove = (event: React.PointerEvent, id: string): void => {
     if (event.button !== 0) return
-    // Grabbing a card's scrollbar scrolls it, rather than dragging the card.
-    const target = event.target as HTMLElement
-    if (target.clientWidth > 0 && event.nativeEvent.offsetX > target.clientWidth) {
-      event.stopPropagation()
-      return
-    }
     event.stopPropagation()
     if (touches.current.size > 1) return
-    // The card being edited keeps its own clicks (CardText.tsx), so a click that
-    // gets here is somewhere else: that edit is done.
     stopEditing()
     if (addsToSelection(event)) {
       setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
@@ -537,12 +617,32 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     const moving = new Set(startOf.keys())
     const zoom = camera.zoom
     let recorded = false
+    // What it lines up with: cards in view that aren't moving with it. Groups line
+    // up with groups too, but cards only with cards, so a card never snaps onto a
+    // group's edge (where the group would then grow around it).
+    const movesGroup = groups.length > 0
+    const others = latest.current.filter(
+      (node) =>
+        !moving.has(node.id) && overlaps(view, node) && (movesGroup || node.type !== 'group')
+    )
+    const start = bounds([...startOf.values()])
+    const reach = SNAP_REACH / zoom
 
     track(
       event,
-      (screenDx, screenDy) => {
-        const dx = Math.round(screenDx / zoom)
-        const dy = Math.round(screenDy / zoom)
+      (screenDx, screenDy, pointer) => {
+        let dx = screenDx / zoom
+        let dy = screenDy / zoom
+        // Alt places it freely.
+        if (!pointer.altKey) {
+          const free = { ...start, x: start.x + dx, y: start.y + dy }
+          dx += snapBy(linesX(free), others.flatMap(linesX), reach)
+          dy += snapBy(linesY(free), others.flatMap(linesY), reach)
+        }
+        dx = Math.round(dx)
+        dy = Math.round(dy)
+        const placed = { ...start, x: start.x + dx, y: start.y + dy }
+        setGuides(pointer.altKey ? [] : guidesFor(placed, linesX(placed), linesY(placed), others))
         update(
           (all) =>
             all.map((node) => {
@@ -559,13 +659,15 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       },
       () => {
         setDropInto([])
+        setGuides([])
         // Part of the same undo step as the move.
         if (recorded) update((all) => growGroups(all, moving), false)
       }
     )
   }
 
-  // Drag a card's corner to resize it. Images keep their shape.
+  // Drag a card's corner to resize it. Images keep their shape. The right and
+  // bottom edges snap into line with other cards (groups with groups); Alt doesn't.
   const startResize = (event: React.PointerEvent, id: string): void => {
     if (event.button !== 0) return
     event.stopPropagation()
@@ -576,15 +678,38 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     if (!from) return
     const zoom = camera.zoom
     let recorded = false
+    const others = latest.current.filter(
+      (node) =>
+        node.id !== id &&
+        overlaps(view, node) &&
+        (node.type === 'group') === (from.type === 'group')
+    )
+    const reach = SNAP_REACH / zoom
 
-    track(event, (screenDx, screenDy) => {
-      const width = Math.max(MIN_CARD_SIZE, from.width + Math.round(screenDx / zoom))
-      const height = isImage(from)
-        ? Math.round((width * from.height) / from.width)
-        : Math.max(MIN_CARD_SIZE, from.height + Math.round(screenDy / zoom))
-      edit(id, { width, height }, !recorded)
-      recorded = true
-    })
+    track(
+      event,
+      (screenDx, screenDy, pointer) => {
+        let right = from.x + from.width + screenDx / zoom
+        let bottom = from.y + from.height + screenDy / zoom
+        if (!pointer.altKey) {
+          right += snapBy([right], others.flatMap(linesX), reach)
+          bottom += snapBy([bottom], others.flatMap(linesY), reach)
+        }
+        const width = Math.max(MIN_CARD_SIZE, Math.round(right - from.x))
+        const height = isImage(from)
+          ? Math.round((width * from.height) / from.width)
+          : Math.max(MIN_CARD_SIZE, Math.round(bottom - from.y))
+        edit(id, { width, height }, !recorded)
+        recorded = true
+        const box = { x: from.x, y: from.y, width, height }
+        setGuides(
+          pointer.altKey
+            ? []
+            : guidesFor(box, [box.x + width], isImage(from) ? [] : [box.y + height], others)
+        )
+      },
+      () => setGuides([])
+    )
   }
 
   const addText = (at: Point): void => {
@@ -687,6 +812,117 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     setSelected([])
   }
 
+  // What the selection arranges: its cards and groups, but not cards inside a
+  // selected group (they go wherever it goes).
+  const arrangeable = (all: CanvasNode[]): CanvasNode[] => {
+    const picked = all.filter((node) => selected.includes(node.id))
+    const groups = picked.filter((node) => node.type === 'group')
+    return picked.filter(
+      (node) => !groups.some((group) => group.id !== node.id && contains(group, node))
+    )
+  }
+
+  // Lines up, spaces out, sizes or tidies the selection (ArrangeBar), within the
+  // box around it, as one undo step.
+  const arrange = (how: Arrangement): void => {
+    const all = latest.current
+    const items = arrangeable(all)
+    if (items.length < 2) return
+    const box = bounds(items)
+    // Where each thing goes, and its size.
+    const to = new Map<string, Box>()
+    if (how === 'width' || how === 'height') {
+      // All as wide (or tall) as the biggest; images keep their shape.
+      const wide = how === 'width'
+      const target = Math.max(...items.map((item) => (wide ? item.width : item.height)))
+      for (const item of items) {
+        let { width, height } = item
+        if (wide) width = target
+        else height = target
+        if (isImage(item) && wide) height = Math.round((target * item.height) / item.width)
+        if (isImage(item) && !wide) width = Math.round((target * item.width) / item.height)
+        to.set(item.id, { x: item.x, y: item.y, width, height })
+      }
+    } else if (how === 'tidy') {
+      // A grid from the top-left corner, in roughly the order they're in now: rows
+      // top to bottom, each left to right. Columns are as wide as their widest,
+      // rows as tall as their tallest.
+      const columns = Math.ceil(Math.sqrt(items.length))
+      const middleY = (b: Box): number => b.y + b.height / 2
+      const middleX = (b: Box): number => b.x + b.width / 2
+      const byHeight = [...items].sort((a, b) => middleY(a) - middleY(b))
+      const rows: CanvasNode[][] = []
+      for (let i = 0; i < byHeight.length; i += columns) {
+        rows.push(byHeight.slice(i, i + columns).sort((a, b) => middleX(a) - middleX(b)))
+      }
+      const widths = Array.from({ length: columns }, (_, column) =>
+        Math.max(0, ...rows.map((row) => row[column]?.width ?? 0))
+      )
+      let y = box.y
+      for (const row of rows) {
+        let x = box.x
+        row.forEach((item, column) => {
+          to.set(item.id, { x, y, width: item.width, height: item.height })
+          x += widths[column] + TIDY_GAP
+        })
+        y += Math.max(...row.map((item) => item.height)) + TIDY_GAP
+      }
+    } else if (how === 'across' || how === 'down') {
+      if (items.length < 3) return
+      // Same order as now, the first and last where they are, equal gaps between.
+      const across = how === 'across'
+      const start = (b: Box): number => (across ? b.x : b.y)
+      const size = (b: Box): number => (across ? b.width : b.height)
+      const sorted = [...items].sort((a, b) => start(a) - start(b))
+      const used = sorted.reduce((sum, item) => sum + size(item), 0)
+      const gap = (size(box) - used) / (sorted.length - 1)
+      let at = start(box)
+      for (const item of sorted) {
+        to.set(item.id, across ? { ...item, x: Math.round(at) } : { ...item, y: Math.round(at) })
+        at += size(item) + gap
+      }
+    } else {
+      for (const item of items) {
+        const at = { x: item.x, y: item.y, width: item.width, height: item.height }
+        if (how === 'left') at.x = box.x
+        if (how === 'centre') at.x = Math.round(box.x + (box.width - item.width) / 2)
+        if (how === 'right') at.x = box.x + box.width - item.width
+        if (how === 'top') at.y = box.y
+        if (how === 'middle') at.y = Math.round(box.y + (box.height - item.height) / 2)
+        if (how === 'bottom') at.y = box.y + box.height - item.height
+        to.set(item.id, at)
+      }
+    }
+    // How far each thing moves; a group takes what's inside it along.
+    const by = new Map<string, Point>()
+    for (const item of items) {
+      const at = to.get(item.id)!
+      const step = { x: at.x - item.x, y: at.y - item.y }
+      by.set(item.id, step)
+      if (item.type !== 'group') continue
+      for (const node of all) {
+        if (node.id !== item.id && !by.has(node.id) && contains(item, node)) by.set(node.id, step)
+      }
+    }
+    // Cards that end up in a group make it grow to fit, as when dragged there.
+    update((nodes) =>
+      growGroups(
+        nodes.map((node) => {
+          const step = by.get(node.id)
+          if (!step) return node
+          const size = to.get(node.id)
+          return {
+            ...node,
+            x: node.x + step.x,
+            y: node.y + step.y,
+            ...(size && { width: size.width, height: size.height })
+          }
+        }),
+        new Set(by.keys())
+      )
+    )
+  }
+
   // Saves image files next to the board and adds a card for each, cascading from `at`.
   const addImages = async (files: File[], at: Point): Promise<void> => {
     const boardName = seedName(path.split('/').pop() ?? 'board')
@@ -756,6 +992,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     }
   }
 
+  const arrangeCount = arrangeable(nodes).length
+
   // Groups sit behind everything else.
   const ordered = [...nodes].sort((a, b) => Number(b.type === 'group') - Number(a.type === 'group'))
 
@@ -804,7 +1042,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
               .filter(Boolean)
               .join(' ')}
             style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
-            onPointerDown={(event) => startMove(event, node.id)}
+            onPointerDown={(event) => startOnCard(event, node.id)}
             onDoubleClick={(event) => {
               event.stopPropagation()
               // Inside a group but not on its name: a new card, in the group.
@@ -829,8 +1067,35 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
               garden={garden}
               onToggleTask={(offset) => toggleTask(node.id, offset)}
             />
+            <div
+              className="card-grip"
+              title="Drag to move"
+              onPointerDown={(event) => startMove(event, node.id)}
+              onDoubleClick={(event) => event.stopPropagation()}
+            />
             <div className="card-resize" onPointerDown={(event) => startResize(event, node.id)} />
           </div>
+        ))}
+        {guides.map((guide) => (
+          <div
+            key={guide.axis + guide.at}
+            className="board-guide"
+            style={
+              guide.axis === 'x'
+                ? {
+                    left: guide.at - 0.5 / camera.zoom,
+                    top: guide.from,
+                    width: 1 / camera.zoom,
+                    height: guide.to - guide.from
+                  }
+                : {
+                    top: guide.at - 0.5 / camera.zoom,
+                    left: guide.from,
+                    height: 1 / camera.zoom,
+                    width: guide.to - guide.from
+                  }
+            }
+          />
         ))}
       </div>
 
@@ -851,71 +1116,82 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       )}
 
       <div
-        className="board-toolbar"
+        className="board-toolbars"
         onPointerDown={(event) => {
           event.stopPropagation()
           stopEditing()
         }}
       >
-        <button className="nav-button wide" onClick={() => addText(viewCenter())} title="Add text">
-          Text
-        </button>
-        <button
-          className="nav-button wide"
-          onClick={addGroup}
-          disabled={selected.length < 2}
-          title={
-            selected.length < 2
-              ? 'Select two or more cards to group them (Select, or Ctrl-click / Ctrl-drag)'
-              : 'Group the selected cards'
-          }
-        >
-          Group
-        </button>
-        <button
-          className={selectMode ? 'nav-button wide active' : 'nav-button wide'}
-          onClick={() => setSelectMode(!selectMode)}
-          aria-pressed={selectMode}
-          title="Select mode: drag a box or tap cards to select several (Ctrl does this too)"
-        >
-          Select
-        </button>
-        <button
-          className="nav-button wide"
-          onClick={removeSelected}
-          disabled={selected.length === 0}
-          title="Delete the selected cards (Delete)"
-        >
-          Delete
-        </button>
-        <span className="board-toolbar-divider" />
-        <button
-          className="nav-button"
-          onClick={() => travel('undo')}
-          disabled={!canTravel.undo}
-          title="Undo (Ctrl+Z)"
-        >
-          ↶
-        </button>
-        <button
-          className="nav-button"
-          onClick={() => travel('redo')}
-          disabled={!canTravel.redo}
-          title="Redo (Ctrl+Y)"
-        >
-          ↷
-        </button>
-        <span className="board-toolbar-divider" />
-        <button className="nav-button" onClick={() => zoomBy(1 / 1.25)} title="Zoom out">
-          −
-        </button>
-        <span className="board-zoom">{Math.round(camera.zoom * 100)}%</span>
-        <button className="nav-button" onClick={() => zoomBy(1.25)} title="Zoom in">
-          +
-        </button>
-        <button className="nav-button wide" onClick={fit} title="Fit everything in view">
-          Fit
-        </button>
+        {arrangeCount >= 2 && (
+          <div className="board-toolbar" role="toolbar" aria-label="Arrange the selection">
+            <ArrangeBar count={arrangeCount} onArrange={arrange} />
+          </div>
+        )}
+        <div className="board-toolbar">
+          <button
+            className="nav-button wide"
+            onClick={() => addText(viewCenter())}
+            title="Add text"
+          >
+            Text
+          </button>
+          <button
+            className="nav-button wide"
+            onClick={addGroup}
+            disabled={selected.length < 2}
+            title={
+              selected.length < 2
+                ? 'Select two or more cards to group them (Select, or Ctrl-click / Ctrl-drag)'
+                : 'Group the selected cards'
+            }
+          >
+            Group
+          </button>
+          <button
+            className={selectMode ? 'nav-button wide active' : 'nav-button wide'}
+            onClick={() => setSelectMode(!selectMode)}
+            aria-pressed={selectMode}
+            title="Select mode: drag a box or tap cards to select several (Ctrl does this too)"
+          >
+            Select
+          </button>
+          <button
+            className="nav-button wide"
+            onClick={removeSelected}
+            disabled={selected.length === 0}
+            title="Delete the selected cards (Delete)"
+          >
+            Delete
+          </button>
+          <span className="board-toolbar-divider" />
+          <button
+            className="nav-button"
+            onClick={() => travel('undo')}
+            disabled={!canTravel.undo}
+            title="Undo (Ctrl+Z)"
+          >
+            ↶
+          </button>
+          <button
+            className="nav-button"
+            onClick={() => travel('redo')}
+            disabled={!canTravel.redo}
+            title="Redo (Ctrl+Y)"
+          >
+            ↷
+          </button>
+          <span className="board-toolbar-divider" />
+          <button className="nav-button" onClick={() => zoomBy(1 / 1.25)} title="Zoom out">
+            −
+          </button>
+          <span className="board-zoom">{Math.round(camera.zoom * 100)}%</span>
+          <button className="nav-button" onClick={() => zoomBy(1.25)} title="Zoom in">
+            +
+          </button>
+          <button className="nav-button wide" onClick={fit} title="Fit everything in view">
+            Fit
+          </button>
+        </div>
       </div>
     </div>
   )

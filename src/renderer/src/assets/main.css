@@ -108,6 +108,8 @@
   --card-border: var(--ev-c-gray-3);
   --card-radius: 6px;
   --card-selected: var(--ev-c-text-2);
+  /* The lines that show what a card being moved has snapped into line with. */
+  --board-guide: #ff5c8a;
   --card-text: var(--ev-c-text-1);
   --card-label: var(--ev-c-text-2);
   /* Text cards, drawn and while editing. */
@@ -995,10 +997,41 @@ html.retiling::view-transition-new(root) {
   transform-origin: 0 0;
 }
 
-.board-toolbar {
+/* A snapping guide (BoardEditor): one screen pixel thick at any zoom, above the cards. */
+.board-guide {
+  position: absolute;
+  z-index: 1;
+  background: var(--board-guide);
+  pointer-events: none;
+}
+
+/* The board's toolbars, bottom right: the arrange tools (while several cards are
+   selected) sit on top of the main one. */
+.board-toolbars {
   position: absolute;
   right: 16px;
   bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.board-arrange-icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.board-arrange-icon rect {
+  stroke: none;
+  opacity: 0.75;
+}
+
+.board-toolbar {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1028,16 +1061,23 @@ html.retiling::view-transition-new(root) {
   cursor: crosshair;
 }
 
-/* Touch screens: bigger targets, and the resize corner always shown on selected cards. */
+/* Touch screens: bigger targets. A card's grip and resize corner work once it's
+   selected (tap it), so an unseen one can't be grabbed by accident. */
 @media (pointer: coarse) {
   .board-toolbar .nav-button {
     height: 40px;
     min-width: 40px;
   }
 
-  .card-resize {
-    width: 28px;
-    height: 28px;
+  .board {
+    --resize-size: 28px;
+    --grip-width: 80px;
+    --grip-height: 28px;
+  }
+
+  .card:not(.selected) > .card-grip,
+  .card:not(.selected) > .card-resize {
+    pointer-events: none;
   }
 }
 
@@ -1291,22 +1331,53 @@ html.retiling::view-transition-new(root) {
 }
 
 /* Corner handle for resizing, shown on hover or when selected. */
+/* A card's handles keep the same size on screen however far the board is zoomed,
+   so they never swamp a card you've zoomed in on, or vanish zoomed out. */
 .card-resize {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 14px;
-  height: 14px;
-  border-right: 2px solid var(--card-selected);
-  border-bottom: 2px solid var(--card-selected);
+  width: calc(var(--resize-size, 14px) / var(--board-zoom));
+  height: calc(var(--resize-size, 14px) / var(--board-zoom));
+  border-right: calc(2px / var(--board-zoom)) solid var(--card-selected);
+  border-bottom: calc(2px / var(--board-zoom)) solid var(--card-selected);
   border-bottom-right-radius: var(--card-radius);
   cursor: nwse-resize;
   opacity: 0;
   transition: opacity var(--hover-duration);
 }
 
-.card:hover .card-resize,
-.card.selected .card-resize {
+/* Moving a card: grab the bar at its top. (Anywhere else on a card pans the board.) */
+.card-grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--grip-width, 56px) / var(--board-zoom));
+  height: calc(var(--grip-height, 18px) / var(--board-zoom));
+  transform: translateX(-50%);
+  cursor: move;
+  opacity: 0;
+  transition: opacity var(--hover-duration);
+}
+
+.card-grip::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--grip-height, 18px) / 2 / var(--board-zoom));
+  left: 20%;
+  right: 20%;
+  height: calc(4px / var(--board-zoom));
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--card-selected);
+  /* Stands out on photos too. */
+  box-shadow: 0 0 0 calc(1px / var(--board-zoom)) var(--card-background);
+}
+
+.card:hover > .card-resize,
+.card.selected > .card-resize,
+.card:hover > .card-grip,
+.card.selected > .card-grip {
   opacity: 1;
 }
 
