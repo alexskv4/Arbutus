@@ -32,6 +32,7 @@ import {
   newTaskLine,
   parseTask,
   taskFields,
+  uncompleteAt,
   withFields,
   type TaskFields
 } from '../greenhouse/recurring'
@@ -96,6 +97,8 @@ interface TaskItem {
   title: string
   due: Day
   repeat?: string
+  // Ticked off (today).
+  done?: boolean
 }
 
 function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React.JSX.Element {
@@ -183,7 +186,7 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
   const tasks = found
     .flatMap((item): TaskItem[] => {
       const task = parseTask(item.text)
-      const due = task && dueDay(task, day)
+      const due = task && !task.checked && dueDay(task, day)
       if (!task || !due) return []
       return [
         { found: item, title: task.title, due, ...(task.repeat && { repeat: task.repeat.written }) }
@@ -191,14 +194,29 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
     })
     .sort((a, b) => a.due.localeCompare(b.due))
   const dueTasks = tasks.filter((task) => task.due <= day)
+  // Ticked off today: they stay on today's list, ticked, until tomorrow.
+  const doneToday = found.flatMap((item): TaskItem[] => {
+    const task = parseTask(item.text)
+    if (!task?.checked || task.done !== day) return []
+    return [
+      {
+        found: item,
+        title: task.title,
+        due: task.due ?? day,
+        ...(task.repeat && { repeat: task.repeat.written }),
+        done: true
+      }
+    ]
+  })
   const comingUp = tasks.filter(
     (task) => task.due > day && daysBetween(day, task.due) <= COMING_UP_DAYS
   )
 
-  // Changes a task's line in its note into `change`'s lines (none to remove it).
-  const changeTask = async (
+  // Changes the lines of a task's note with `change`, given the lines and where the
+  // task is among them.
+  const changeNote = async (
     task: TaskItem,
-    change: (line: string) => string[] | null
+    change: (lines: string[], at: number) => string[]
   ): Promise<void> => {
     try {
       const text = await window.api.readFile(task.found.path)
@@ -209,20 +227,25 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
         lines[task.found.line] === task.found.text
           ? task.found.line
           : lines.indexOf(task.found.text)
-      const replaced = at >= 0 && change(lines[at])
-      if (replaced) {
-        lines.splice(at, 1, ...replaced)
-        await window.api.writeFile(task.found.path, lines.join(eol))
-      }
+      const changed = at >= 0 ? change(lines, at) : lines
+      if (changed !== lines) await window.api.writeFile(task.found.path, changed.join(eol))
     } catch (error) {
       setNotice(messageOf(error))
     }
     loadTasks()
   }
 
-  // Ticks a task off in its note (a recurring one gets its next one added).
+  // Changes a task's line in its note into `change`'s lines (none to remove it).
+  const changeTask = (task: TaskItem, change: (line: string) => string[] | null): Promise<void> =>
+    changeNote(task, (lines, at) => {
+      const replaced = change(lines[at])
+      return replaced ? [...lines.slice(0, at), ...replaced, ...lines.slice(at + 1)] : lines
+    })
+
+  // Ticks a task off in its note (a recurring one gets its next one added), or
+  // unticks one ticked off today (taking that next one out again).
   const complete = (task: TaskItem): Promise<void> =>
-    changeTask(task, (line) => completeLine(line, day))
+    task.done ? changeNote(task, uncompleteAt) : changeTask(task, (line) => completeLine(line, day))
 
   // The notes a new task could go in: a "Tasks" note first (made if need be),
   // then every other note, apart from the habits.
@@ -396,13 +419,13 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
           </section>
         )}
 
-        {(dueTasks.length > 0 || comingUp.length > 0) && (
+        {(dueTasks.length > 0 || doneToday.length > 0 || comingUp.length > 0) && (
           <div className="greenhouse-tasks">
-            {dueTasks.length > 0 && (
+            {(dueTasks.length > 0 || doneToday.length > 0) && (
               <section className="greenhouse-section">
                 <h2>To do today</h2>
                 <ul className="greenhouse-list">
-                  {dueTasks.map((task) => (
+                  {[...dueTasks, ...doneToday].map((task) => (
                     <TaskRow
                       key={`${task.found.path}:${task.found.line}`}
                       task={task}
@@ -477,26 +500,32 @@ interface TaskRowProps {
 }
 
 function TaskRow({ task, on, onComplete, onEdit, onOpen }: TaskRowProps): React.JSX.Element {
-  const late = daysBetween(task.due, on)
+  const late = task.done ? 0 : daysBetween(task.due, on)
   const note = (task.found.path.split('/').pop() ?? '').replace(/\.md$/i, '')
+  const title = task.title || '(untitled task)'
   return (
-    <li className={late > 0 ? 'late' : undefined}>
+    <li className={task.done ? 'done' : late > 0 ? 'late' : undefined}>
       <button
         className="greenhouse-check"
         role="checkbox"
-        aria-checked={false}
+        aria-checked={!!task.done}
         aria-label={`Done: ${task.title}`}
+        title={task.done ? 'Not done after all' : undefined}
         onClick={() => onComplete(task)}
       />
-      <button
-        className="greenhouse-item-name"
-        title="Change the date or how often it repeats"
-        onClick={() => onEdit(task)}
-      >
-        {task.title || '(untitled task)'}
-      </button>
+      {task.done ? (
+        <span className="greenhouse-item-name">{title}</span>
+      ) : (
+        <button
+          className="greenhouse-item-name"
+          title="Change the date or how often it repeats"
+          onClick={() => onEdit(task)}
+        >
+          {title}
+        </button>
+      )}
       <span className="greenhouse-item-detail">
-        {late > 0 ? `${plural(late, 'day')} late` : when(task.due, on)}
+        {task.done ? 'Done today' : late > 0 ? `${plural(late, 'day')} late` : when(task.due, on)}
         {task.repeat && ` · ↻ ${task.repeat}`}
         {' · '}
         <button className="greenhouse-note-link" onClick={() => onOpen(task.found.path)}>

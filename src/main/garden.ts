@@ -149,8 +149,9 @@ async function readTree(root: string, dir: string): Promise<TreeNode[]> {
 }
 
 // Unticked tasks that are due on a day or come round again (📅 or 🔁, as the
-// Obsidian Tasks plugin writes them), in every note in the garden.
-const DATED_TASK = /^\s*[-*+] \[ \]\s.*(?:🔁|📅)/u
+// Obsidian Tasks plugin writes them), and ticked ones marked done on a day (✅), in
+// every note in the garden.
+const DATED_TASK = /^\s*[-*+] \[ \]\s.*(?:🔁|📅)|^\s*[-*+] \[[xX]\]\s.*✅/u
 
 async function findTasks(root: string, dir: string): Promise<FoundTask[]> {
   const found: FoundTask[] = []

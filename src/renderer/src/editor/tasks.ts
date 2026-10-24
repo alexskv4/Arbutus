@@ -9,7 +9,7 @@ import {
   type ViewUpdate
 } from '@codemirror/view'
 import { relativeDay, today } from '../greenhouse/dates'
-import { completeLine, markerRanges } from '../greenhouse/recurring'
+import { completeLine, markerRanges, uncompleteLine } from '../greenhouse/recurring'
 
 // GFM task lists ("- [ ] thing", "- [x] done") drawn with real checkboxes. Ticking one
 // only swaps the character between the brackets, so the file stays plain markdown
@@ -173,15 +173,18 @@ const checkboxes = ViewPlugin.fromClass(
         const at = view.posAtDOM(target)
         const marker = view.state.sliceDoc(at, at + 3)
         if (!/^\[[ xX]\]$/.test(marker)) return false
-        // A recurring task (🔁) ticked off gets its next one on the line above
-        // (greenhouse/recurring.ts); anything else just swaps the mark.
+        // Ticked off as the greenhouse does it (greenhouse/recurring.ts): a recurring
+        // task gets its next one on the line above, a dated one is marked done with
+        // the date; unticking takes the date off again.
         const line = view.state.doc.lineAt(at)
-        const recurring = marker[1] === ' ' ? completeLine(line.text, today()) : null
+        const changed =
+          marker[1] === ' '
+            ? completeLine(line.text, today())?.join(view.state.lineBreak)
+            : uncompleteLine(line.text)
         view.dispatch({
-          changes:
-            recurring && recurring.length > 1
-              ? { from: line.from, to: line.to, insert: recurring.join(view.state.lineBreak) }
-              : { from: at + 1, to: at + 2, insert: marker[1] === ' ' ? 'x' : ' ' }
+          changes: changed
+            ? { from: line.from, to: line.to, insert: changed }
+            : { from: at + 1, to: at + 2, insert: marker[1] === ' ' ? 'x' : ' ' }
         })
         // Keep focus and the cursor where they were.
         event.preventDefault()

@@ -16,7 +16,7 @@ const MARKERS = '🔁📅⏳🛫✅➕⏫🔼🔽🔺⏬❌🆔⛔'
 const TASK = /^(\s*[-*+] \[)([ xX])(\]\s+)(.*)$/
 const RULE = new RegExp(`🔁\\s*([^${MARKERS}]*)`, 'u')
 const DUE = /📅\s*(\d{4}-\d{2}-\d{2})/u
-const DONE = /\s*✅\s*\d{4}-\d{2}-\d{2}/u
+const DONE = /\s*✅\s*(\d{4}-\d{2}-\d{2})/u
 
 export interface Task {
   checked: boolean
@@ -24,6 +24,8 @@ export interface Task {
   title: string
   due?: Day
   repeat?: { schedule: Schedule; whenDone: boolean; written: string }
+  // When it was ticked off (✅).
+  done?: Day
 }
 
 export function parseTask(line: string): Task | null {
@@ -37,24 +39,56 @@ export function parseTask(line: string): Task | null {
     checked: match[2] !== ' ',
     title: body.replace(new RegExp(`[${MARKERS}]\\s*[^${MARKERS}]*`, 'gu'), '').trim(),
     due: DUE.exec(body)?.[1],
-    repeat: schedule && rule ? { schedule, whenDone, written: rule } : undefined
+    repeat: schedule && rule ? { schedule, whenDone, written: rule } : undefined,
+    done: DONE.exec(body)?.[1]
   }
 }
 
 // The line ticked off on `on`. A recurring task becomes two lines: the next one
-// (unticked, due on its next date) and then this one, done. Anything else is just
-// ticked. Null if `line` isn't an unticked task.
+// (unticked, due on its next date) and then this one, done (✅ and the date). A
+// task with a date is marked done too, so the greenhouse can show it was done
+// today; a plain to-do is just ticked. Null if `line` isn't an unticked task.
 export function completeLine(line: string, on: Day): string[] | null {
   const match = TASK.exec(line)
   const task = parseTask(line)
   if (!match || !task || task.checked) return null
   const [, open, , close, body] = match
   const done = `${open}x${close}${body.replace(DONE, '')} ✅ ${on}`
-  if (!task.repeat) return [`${open}x${close}${body}`]
+  if (!task.repeat) return [task.due ? done : `${open}x${close}${body}`]
   const from = task.repeat.whenDone || !task.due ? on : task.due
   const next = nextAfter(task.repeat.schedule, from)
   const nextBody = task.due ? body.replace(DUE, `📅 ${next}`) : `${body} 📅 ${next}`
   return [`${open} ${close}${nextBody.replace(DONE, '')}`, done]
+}
+
+// The line unticked again: not done, and no ✅ date. Null if it isn't a ticked task.
+export function uncompleteLine(line: string): string | null {
+  const match = TASK.exec(line)
+  if (!match || match[2] === ' ') return null
+  const [, open, , close, body] = match
+  return `${open} ${close}${body.replace(DONE, '')}`
+}
+
+// `lines` with the task at `at` unticked, as if it had never been ticked off: for
+// a recurring task, the next one that ticking it added (the line just above,
+// unticked, with the same title and repeat) is taken out again.
+export function uncompleteAt(lines: string[], at: number): string[] {
+  const undone = uncompleteLine(lines[at])
+  if (undone === null) return lines
+  const result = [...lines]
+  result[at] = undone
+  const task = parseTask(lines[at])
+  const above = at > 0 ? parseTask(lines[at - 1]) : null
+  if (
+    task?.repeat &&
+    above &&
+    !above.checked &&
+    above.title === task.title &&
+    above.repeat?.written === task.repeat.written
+  ) {
+    result.splice(at - 1, 1)
+  }
+  return result
 }
 
 // What a task says, as the task dialog (TaskEditor) edits it.

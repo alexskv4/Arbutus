@@ -22,7 +22,8 @@ export interface GardenApi {
   // Reopens the garden from last time. Resolves to null if there isn't one.
   restoreGarden: () => Promise<string | null>
   listTree: () => Promise<TreeNode[]>
-  // Every unticked task with a due date (📅) or a repeat (🔁), in every note.
+  // Every unticked task with a due date (📅) or a repeat (🔁), and every ticked one
+  // with the day it was done (✅), in every note.
   findTasks: () => Promise<FoundTask[]>
   readFile: (path: string) => Promise<string>
   writeFile: (path: string, content: string) => Promise<void>

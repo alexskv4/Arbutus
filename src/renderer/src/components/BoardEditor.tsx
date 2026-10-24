@@ -6,7 +6,7 @@ import { folderOf, gardenUrl, seedName } from '../files'
 import ArrangeBar, { type Arrangement } from './ArrangeBar'
 import { CardMarkdown, CardTextEditor } from './CardText'
 import { today } from '../greenhouse/dates'
-import { completeLine } from '../greenhouse/recurring'
+import { completeLine, uncompleteLine } from '../greenhouse/recurring'
 import { THUMBNAIL_WIDTH, thumbnail } from '../thumbnails'
 import { useAutosave } from '../useAutosave'
 
@@ -908,10 +908,11 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     if (!marker) return
     const lineStart = text.lastIndexOf('\n', offset - 1) + 1
     const lineEnd = text.indexOf('\n', offset) < 0 ? text.length : text.indexOf('\n', offset)
-    const recurring =
-      marker[1] === ' ' ? completeLine(text.slice(lineStart, lineEnd), today()) : null
-    if (recurring && recurring.length > 1) {
-      edit(id, { text: text.slice(0, lineStart) + recurring.join('\n') + text.slice(lineEnd) })
+    const line = text.slice(lineStart, lineEnd)
+    const changed =
+      marker[1] === ' ' ? completeLine(line, today())?.join('\n') : uncompleteLine(line)
+    if (changed) {
+      edit(id, { text: text.slice(0, lineStart) + changed + text.slice(lineEnd) })
       return
     }
     const at = offset + marker.index + 1
