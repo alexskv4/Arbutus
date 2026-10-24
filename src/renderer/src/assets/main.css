@@ -30,8 +30,11 @@
   --plot-gate-width: 24px;
   --plot-gate-height: 14px;
   --greenhouse-gate-image: none;
-  /* Cobbled paths between plots: the cobbles in two tones, the joints between them,
-     and the edging round each path. Transparent to leave them out. */
+  /* Paths between plots: what they're paved with (a colour, or url(#garden-cobbles)
+     for cobbles), the cobbles in two tones, the joints between them, and the edging
+     round each path. Transparent to leave them out. The paving needs to be opaque:
+     a path's strips overlap where they meet. */
+  --path-paving: #44454b;
   --path-stone: transparent;
   --path-stone-light: transparent;
   --path-joints: transparent;
@@ -1088,7 +1091,7 @@ html.retiling::view-transition-new(root) {
 }
 
 .path-cobbles {
-  fill: url(#garden-cobbles);
+  fill: var(--path-paving);
 }
 
 /* The paving tile (paths.ts), defined once and drawn only through the paths. */

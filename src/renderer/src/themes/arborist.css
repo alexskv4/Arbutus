@@ -28,6 +28,7 @@
   /* The greenhouse's glass door. */
   --greenhouse-gate-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'><rect x='5' y='1' width='14' height='12.5' rx='1' fill='rgba(190,225,215,0.22)' stroke='%23bfe1d7' stroke-width='1.1'/><path d='M12 1V13.5M5 7H19' stroke='%23bfe1d7' stroke-width='0.8'/><circle cx='10.6' cy='8.6' r='0.7' fill='%23e8c170'/></svg>");
   /* Cobbled paths between the plots, edged with darker stone. */
+  --path-paving: url(#garden-cobbles);
   --path-stone: #6f6859;
   --path-stone-light: #827a69;
   --path-joints: #2b241b;

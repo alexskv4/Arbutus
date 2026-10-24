@@ -932,7 +932,7 @@ function Bed(props: BedProps): React.JSX.Element {
   )
 }
 
-// A bed's cobbled paths: behind its plots, reaching out into the room round it (the
+// A bed's paths (paved as the theme says: --path-paving): behind its plots, reaching out into the room round it (the
 // plot's padding, or the garden's), and never in the way of a click. Every strip is
 // edged, then paved over: the edging is a little bigger, so it only shows round the
 // outside of the paving, never across the joins between strips.
