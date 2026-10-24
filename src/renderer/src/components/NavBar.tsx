@@ -1,5 +1,6 @@
 import type { TreeNode } from '../../../shared/types'
 import { seedName } from '../files'
+import NavIcon from './NavIcon'
 import PlantButton from './PlantButton'
 
 interface NavBarProps {
@@ -43,10 +44,10 @@ function NavBar({
         title={sidebarOpen ? 'Hide sidebar (Ctrl+B)' : 'Show sidebar (Ctrl+B)'}
         aria-pressed={sidebarOpen}
       >
-        ☰
+        <NavIcon name="menu" />
       </button>
       <button className="nav-button" onClick={onBack} disabled={!onBack} title="Back (Alt+←)">
-        ‹
+        <NavIcon name="back" />
       </button>
       <button
         className="nav-button"
@@ -54,10 +55,10 @@ function NavBar({
         disabled={!onForward}
         title="Forward (Alt+→)"
       >
-        ›
+        <NavIcon name="forward" />
       </button>
       <button className="nav-button" onClick={() => onNavigate('')} title="Whole garden">
-        ⌂
+        <NavIcon name="garden" />
       </button>
       <button
         className="nav-button"
@@ -65,7 +66,7 @@ function NavBar({
         disabled={parts.length === 0}
         title="Up one level"
       >
-        ↑
+        <NavIcon name="up" />
       </button>
       <ol className="crumbs">
         {parts.map((part, index) => {
@@ -96,14 +97,10 @@ function NavBar({
               : "Greenhouse: habits and what's due today"
           }
         >
-          {/* A little glasshouse. */}
-          <svg className="nav-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 14V7L8 2.5L14 7V14Z" />
-            <path d="M8 2.5V14M2 9.5H14M5 5V14M11 5V14" />
-          </svg>
+          <NavIcon name="greenhouse" />
         </button>
         <button className="nav-button" onClick={onOpenSettings} title="Settings (Ctrl+,)">
-          ⚙
+          <NavIcon name="settings" />
         </button>
       </div>
     </nav>

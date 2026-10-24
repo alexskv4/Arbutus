@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { TreeNode } from '../../../shared/types'
 import { messageOf } from '../errors'
+import NavIcon from './NavIcon'
 
 const PLANT_LABELS: Record<TreeNode['kind'], { label: string; placeholder: string }> = {
   note: { label: 'Seed', placeholder: 'Name your seed' },
@@ -59,7 +60,7 @@ function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
         title="Plant something"
         aria-expanded={open}
       >
-        +
+        <NavIcon name="plus" />
       </button>
       {open && (
         <form

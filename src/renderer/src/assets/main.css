@@ -1617,13 +1617,21 @@ html.retiling::view-transition-new(root) {
   color: var(--nav-text-current);
 }
 
+/* NavIcon.tsx. Centred in its button, whatever the font. */
+.navbar .nav-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
 .nav-icon {
+  display: block;
   width: 16px;
   height: 16px;
-  vertical-align: middle;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.3;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 

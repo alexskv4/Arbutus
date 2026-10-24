@@ -1,0 +1,29 @@
+// The nav bar's icons: thin lines on a 16×16 grid, all drawn alike (.nav-icon in
+// main.css), so they sit together and take the theme's colours.
+const PATHS = {
+  menu: 'M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5',
+  back: 'M10 3.5L5.5 8L10 12.5',
+  forward: 'M6 3.5L10.5 8L6 12.5',
+  up: 'M8 13V3.5M4 7.5L8 3.5L12 7.5',
+  plus: 'M8 3V13M3 8H13',
+  // Two sliders, each with its knob.
+  settings:
+    'M2.5 5H8.2M11.8 5H13.5M2.5 11H4.2M7.8 11H13.5M8.2 5A1.8 1.8 0 1 0 11.8 5A1.8 1.8 0 1 0 8.2 5M4.2 11A1.8 1.8 0 1 0 7.8 11A1.8 1.8 0 1 0 4.2 11',
+  // A little glasshouse.
+  greenhouse: 'M2 14V7L8 2.5L14 7V14ZM8 2.5V14M2 9.5H14M5 5V14M11 5V14',
+  // A sprout, for the whole garden.
+  garden:
+    'M8 14V6.5M8 9.5C5.2 9.5 3 7.8 3 4.8C5.8 4.8 8 6.5 8 9.5M8 7C8 4.2 10 2.5 13 2.5C13 5.3 11 7 8 7M4.5 14H11.5'
+}
+
+export type NavIconName = keyof typeof PATHS
+
+function NavIcon({ name }: { name: NavIconName }): React.JSX.Element {
+  return (
+    <svg className="nav-icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+export default NavIcon
