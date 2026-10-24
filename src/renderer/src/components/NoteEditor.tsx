@@ -50,6 +50,7 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
   return (
     <CodeMirror
       ref={editor}
+      className="note-editor"
       value={initialContent}
       onChange={(value) => save(eol === '\n' ? value : value.replace(/\n/g, eol))}
       extensions={extensions}

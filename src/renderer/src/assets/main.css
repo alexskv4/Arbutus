@@ -110,6 +110,11 @@
   --card-selected: var(--ev-c-text-2);
   --card-text: var(--ev-c-text-1);
   --card-label: var(--ev-c-text-2);
+  /* Text cards, drawn and while editing. */
+  --card-font-size: 14px;
+  --card-line-height: 1.5;
+  --card-padding-x: 10px;
+  --card-padding-y: 8px;
   --board-seed-radius: 2px;
   --group-border: var(--ev-c-gray-1);
   --group-border-width: 1px;
@@ -325,13 +330,15 @@ button.crumb:hover {
   color: var(--nav-text-current);
 }
 
-.content .cm-editor {
+/* The note editor (NoteEditor.tsx) only: board cards have their own editor and
+   spacing (.card-editor-wrap). */
+.note-editor .cm-editor {
   padding: 24px 32px;
   font-size: 15px;
   background: transparent;
 }
 
-.content .cm-editor.cm-focused {
+.note-editor .cm-editor.cm-focused {
   outline: none;
 }
 
@@ -1060,14 +1067,31 @@ html.retiling::view-transition-new(root) {
 /* Editing a text card: the note editor, at card size (CardText.tsx). */
 .card-editor-wrap {
   height: 100%;
-  overflow: auto;
-  padding: 4px 4px;
+  overflow: hidden;
   cursor: text;
-  font-size: 14px;
+  font-size: var(--card-font-size);
 }
 
+/* The editor (and the wrapper @uiw/react-codemirror puts round it) fills the card,
+   so long text scrolls inside it instead of being cut off. */
+.card-editor-wrap > div,
 .card-editor-wrap .cm-editor {
   height: 100%;
+}
+
+/* The same padding and line spacing as the drawn card (.card-markdown), so text
+   stays put when you start or stop editing. */
+.card-editor-wrap .cm-scroller {
+  line-height: var(--card-line-height);
+}
+
+/* .cm-editor in these too, to outrank CodeMirror's own padding for them. */
+.card-editor-wrap .cm-editor .cm-content {
+  padding: var(--card-padding-y) 0;
+}
+
+.card-editor-wrap .cm-editor .cm-line {
+  padding: 0 var(--card-padding-x);
 }
 
 .card-editor-wrap .cm-editor.cm-focused {
@@ -1120,6 +1144,12 @@ html.retiling::view-transition-new(root) {
   outline-offset: 2px;
 }
 
+/* The group cards being dragged will go into. */
+.card-group.drop-target {
+  outline: 2px dashed var(--card-selected);
+  outline-offset: 2px;
+}
+
 .card-image {
   border-color: transparent;
   background: transparent;
@@ -1139,17 +1169,18 @@ html.retiling::view-transition-new(root) {
   background: var(--group-background);
 }
 
-.card-text {
+/* A text card's markdown, drawn like the note editor draws it. Not ".card-text":
+   that's the card itself (cards are classed by type), and padding there would
+   double up. Scrolls when there's more than fits. */
+.card-markdown {
   height: 100%;
-  padding: 8px 10px;
-  overflow: hidden;
+  padding: var(--card-padding-y) var(--card-padding-x);
+  overflow-y: auto;
   color: var(--card-text);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--card-font-size);
+  line-height: var(--card-line-height);
   overflow-wrap: anywhere;
 }
-
-/* A text card's markdown, drawn like the note editor draws it. */
 .card-markdown > :first-child {
   margin-top: 0;
 }

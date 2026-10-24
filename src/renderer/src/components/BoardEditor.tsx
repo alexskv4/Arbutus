@@ -89,6 +89,55 @@ function bounds(boxes: Box[]): Box {
   return { x, y, width: right - x, height: bottom - y }
 }
 
+// The space a group keeps around `box`: what it's wrapped to when made, and grown
+// to when a card is put in it.
+const padded = (box: Box): Box => ({
+  x: box.x - GROUP_PADDING,
+  y: box.y - GROUP_PADDING * 1.5,
+  width: box.width + GROUP_PADDING * 2,
+  height: box.height + GROUP_PADDING * 2.5
+})
+
+// The group `node` is over: the smallest one under its centre, leaving out any in
+// `skip` (those moving with it).
+function groupUnder(all: CanvasNode[], node: CanvasNode, skip: Set<string>): CanvasNode | null {
+  const x = node.x + node.width / 2
+  const y = node.y + node.height / 2
+  const area = (box: Box): number => box.width * box.height
+  const under = all.filter(
+    (group) =>
+      group.type === 'group' &&
+      !skip.has(group.id) &&
+      area(group) > area(node) &&
+      contains(group, { x, y, width: 0, height: 0 })
+  )
+  return under.sort((a, b) => area(a) - area(b))[0] ?? null
+}
+
+// Grows each group that cards in `moved` were put into until they fit inside it,
+// with room to spare. Groups only ever grow here.
+function growGroups(all: CanvasNode[], moved: Set<string>): CanvasNode[] {
+  const into = new Map<string, Box[]>()
+  for (const node of all) {
+    if (!moved.has(node.id)) continue
+    const group = groupUnder(all, node, moved)
+    if (group) into.set(group.id, [...(into.get(group.id) ?? []), padded(node)])
+  }
+  return all.map((node) => {
+    const boxes = into.get(node.id)
+    return boxes ? { ...node, ...bounds([node, ...boxes]) } : node
+  })
+}
+
+// True if the card text under `target` (drawn, or being edited) can still scroll by
+// `deltaY`: down when there's more below, up when there's more above.
+function canScroll(target: Element, deltaY: number): boolean {
+  const scroller = target.closest<HTMLElement>('.card .cm-scroller, .card-markdown')
+  if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return false
+  if (deltaY > 0) return scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1
+  return deltaY < 0 && scroller.scrollTop > 0
+}
+
 async function imageSize(file: File): Promise<{ width: number; height: number }> {
   try {
     const bitmap = await createImageBitmap(file)
@@ -150,6 +199,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   // Select mode (toolbar): dragging empty space draws a selection box and tapping
   // cards adds or removes them. The touch-friendly way to do what Ctrl does.
   const [selectMode, setSelectMode] = useState(false)
+  // Groups the cards being dragged would go into, if dropped now.
+  const [dropInto, setDropInto] = useState<string[]>([])
   const latest = useRef(nodes)
   // Fingers on the board, in viewport pixels, and the pinch they started (if two).
   const touches = useRef(new Map<number, Point>())
@@ -168,13 +219,22 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   // A card just created by Text or Group: finishing its first edit belongs to
   // the same undo step as creating it.
   const fresh = useRef<string | null>(null)
+  // What's being edited, for handlers that run before a re-render (the `editing`
+  // state is for drawing), and whether this edit has made its undo step yet.
+  const editingRef = useRef<string | null>(null)
+  const typedOnce = useRef(false)
   const viewport = useRef<HTMLDivElement>(null)
   const save = useAutosave(path)
 
   const show = (next: CanvasNode[]): void => {
     latest.current = next
     setNodes(next)
-    save(JSON.stringify({ ...file, nodes: next, edges: file.edges ?? [] }, null, '\t') + '\n')
+    // A brand-new text card isn't written until it has some text, so leaving the
+    // board (or the app) mid-way never saves an empty card.
+    const keep = next.filter(
+      (node) => !(node.id === fresh.current && node.type === 'text' && !node.text?.trim())
+    )
+    save(JSON.stringify({ ...file, nodes: keep, edges: file.edges ?? [] }, null, '\t') + '\n')
   }
 
   // Every change goes through here, so it's saved (nothing is written just by
@@ -198,6 +258,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     history.current[to].push(latest.current)
     show(version)
     syncHistory()
+    editingRef.current = null
+    fresh.current = null
     setEditing(null)
     setSelected((ids) => ids.filter((id) => version.some((node) => node.id === id)))
   }
@@ -242,6 +304,9 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   useEffect(() => {
     const element = viewport.current!
     const onWheel = (event: WheelEvent): void => {
+      // Over a card with more text than fits, scrolling scrolls the card, until it
+      // reaches its end; then it pans the board again.
+      if (!event.ctrlKey && canScroll(event.target as Element, event.deltaY)) return
       event.preventDefault()
       const rect = element.getBoundingClientRect()
       setCamera((current) =>
@@ -349,17 +414,18 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
 
   // On empty space: drag to pan (a click without moving clears the selection), or
   // in select mode / with Ctrl or Shift, drag a box to add cards to the selection.
-  // Any text being typed is finished by the blur that follows, not here: removing
-  // the text box first would lose what was typed.
+  // Either way, any card being edited is finished first.
   const startOnEmpty = (event: React.PointerEvent): void => {
     if (event.button !== 0 && event.button !== 1) return
     if (touches.current.size > 1) return
+    stopEditing()
     if (event.button === 0 && addsToSelection(event)) {
       startSelecting(event)
       return
     }
 
-    event.preventDefault()
+    // Stops the middle button's autoscroll.
+    if (event.button === 1) event.preventDefault()
     const start = camera
     let moved = false
     setPanning(true)
@@ -414,11 +480,20 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
 
   // Click a card to select it (in select mode, or with Shift/Ctrl, it's added or
   // removed instead), then drag to move the whole selection; groups bring the
-  // cards inside them.
+  // cards inside them. Dropped onto a group, cards go into it: it grows to fit.
   const startMove = (event: React.PointerEvent, id: string): void => {
     if (event.button !== 0) return
+    // Grabbing a card's scrollbar scrolls it, rather than dragging the card.
+    const target = event.target as HTMLElement
+    if (target.clientWidth > 0 && event.nativeEvent.offsetX > target.clientWidth) {
+      event.stopPropagation()
+      return
+    }
     event.stopPropagation()
     if (touches.current.size > 1) return
+    // The card being edited keeps its own clicks (CardText.tsx), so a click that
+    // gets here is somewhere else: that edit is done.
+    stopEditing()
     if (addsToSelection(event)) {
       setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
       return
@@ -436,22 +511,35 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
         )
         .map((node) => [node.id, node])
     )
+    const moving = new Set(startOf.keys())
     const zoom = camera.zoom
     let recorded = false
 
-    track(event, (screenDx, screenDy) => {
-      const dx = Math.round(screenDx / zoom)
-      const dy = Math.round(screenDy / zoom)
-      update(
-        (all) =>
-          all.map((node) => {
-            const from = startOf.get(node.id)
-            return from ? { ...node, x: from.x + dx, y: from.y + dy } : node
-          }),
-        !recorded
-      )
-      recorded = true
-    })
+    track(
+      event,
+      (screenDx, screenDy) => {
+        const dx = Math.round(screenDx / zoom)
+        const dy = Math.round(screenDy / zoom)
+        update(
+          (all) =>
+            all.map((node) => {
+              const from = startOf.get(node.id)
+              return from ? { ...node, x: from.x + dx, y: from.y + dy } : node
+            }),
+          !recorded
+        )
+        recorded = true
+        const targets = latest.current
+          .filter((node) => moving.has(node.id))
+          .map((node) => groupUnder(latest.current, node, moving)?.id)
+        setDropInto([...new Set(targets.filter((id) => id !== undefined))])
+      },
+      () => {
+        setDropInto([])
+        // Part of the same undo step as the move.
+        if (recorded) update((all) => growGroups(all, moving), false)
+      }
+    )
   }
 
   // Drag a card's corner to resize it. Images keep their shape.
@@ -459,6 +547,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     if (event.button !== 0) return
     event.stopPropagation()
     if (touches.current.size > 1) return
+    if (editingRef.current !== id) stopEditing()
     if (!selected.includes(id)) setSelected([id])
     const from = latest.current.find((node) => node.id === id)
     if (!from) return
@@ -484,10 +573,12 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       y: at.y - NEW_TEXT.height / 2,
       ...NEW_TEXT
     }
-    update((all) => [...all, node])
+    stopEditing()
+    // Made inside a group, it's in that group.
+    update((all) => growGroups([...all, node], new Set([node.id])))
     fresh.current = node.id
     setSelected([node.id])
-    setEditing(node.id)
+    startEditing(node.id)
   }
 
   // Wraps a group around the selected cards. Needs two or more, so a group can't be
@@ -495,43 +586,63 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   const addGroup = (): void => {
     const cards = latest.current.filter((node) => selected.includes(node.id))
     if (cards.length < 2) return
-    const box = bounds(cards)
     const node: CanvasNode = {
       id: newId(),
       type: 'group',
       label: 'Group',
-      x: box.x - GROUP_PADDING,
-      y: box.y - GROUP_PADDING * 1.5,
-      width: box.width + GROUP_PADDING * 2,
-      height: box.height + GROUP_PADDING * 2.5
+      ...padded(bounds(cards))
     }
+    stopEditing()
     update((all) => [...all, node])
     fresh.current = node.id
     setSelected([node.id])
-    setEditing(node.id)
+    startEditing(node.id)
   }
 
-  // Finish typing into a text card or group label. An empty text card is removed.
-  const finishEditing = (id: string, value: string): void => {
+  // Starts typing into a text card or group label, ending any other edit first.
+  const startEditing = (id: string): void => {
+    if (editingRef.current && editingRef.current !== id) stopEditing()
+    editingRef.current = id
+    typedOnce.current = false
+    setEditing(id)
+  }
+
+  // Every change lands in the card as it's typed, so nothing can be lost however
+  // editing ends. One editing session is one undo step (for a brand-new card, part
+  // of the step that created it).
+  const typed = (id: string, fields: Partial<CanvasNode>): void => {
+    const record = fresh.current !== id && !typedOnce.current
+    typedOnce.current = true
+    edit(id, fields, record)
+  }
+
+  // Ends editing: clicking away, Escape, or focus leaving the board. Safe to call
+  // more than once. A text card left empty is removed; a brand-new one as if it
+  // had never been made.
+  const stopEditing = (): void => {
+    const id = editingRef.current
+    if (!id) return
+    editingRef.current = null
     const node = latest.current.find((candidate) => candidate.id === id)
     const isFresh = fresh.current === id
     fresh.current = null
     setEditing(null)
     viewport.current?.focus()
-    if (!node) return
 
-    if (node.type === 'text' && !value.trim()) {
-      update((all) => all.filter((candidate) => candidate.id !== id), !isFresh)
-      // A brand new card left empty: drop its creation step too, as if it never was.
-      if (isFresh) {
-        history.current.undo.pop()
+    if (node?.type === 'text' && !(node.text ?? '').trim()) {
+      // A brand-new card goes back to how the board was before it, so a group
+      // that grew to take it shrinks back too.
+      const before = isFresh ? history.current.undo.pop() : undefined
+      if (before) {
+        show(before)
         syncHistory()
+      } else {
+        update(
+          (all) => all.filter((candidate) => candidate.id !== id),
+          !isFresh && !typedOnce.current
+        )
       }
       setSelected([])
-    } else if (node.type === 'text' && value !== node.text) {
-      edit(id, { text: value }, !isFresh)
-    } else if (node.type === 'group' && value !== (node.label ?? '')) {
-      edit(id, { label: value || undefined }, !isFresh)
     }
   }
 
@@ -664,7 +775,8 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
               'card',
               `card-${node.type}`,
               isImage(node) && 'card-image',
-              selected.includes(node.id) && 'selected'
+              selected.includes(node.id) && 'selected',
+              dropInto.includes(node.id) && 'drop-target'
             ]
               .filter(Boolean)
               .join(' ')}
@@ -672,13 +784,22 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
             onPointerDown={(event) => startMove(event, node.id)}
             onDoubleClick={(event) => {
               event.stopPropagation()
-              if (node.type === 'text' || node.type === 'group') setEditing(node.id)
+              // Inside a group but not on its name: a new card, in the group.
+              if (
+                node.type === 'group' &&
+                !(event.target as Element).closest('.card-group-label')
+              ) {
+                addText(toBoard(event.clientX, event.clientY))
+              } else if (node.type === 'text' || node.type === 'group') {
+                startEditing(node.id)
+              }
             }}
           >
             <CardContent
               node={node}
               editing={editing === node.id}
-              onFinish={(value) => finishEditing(node.id, value)}
+              onType={(fields) => typed(node.id, fields)}
+              onDone={stopEditing}
               boardPath={path}
               garden={garden}
               onToggleTask={(offset) => toggleTask(node.id, offset)}
@@ -704,7 +825,13 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
         <p className="board-empty">Drop or paste images, or double-click to write.</p>
       )}
 
-      <div className="board-toolbar" onPointerDown={(event) => event.stopPropagation()}>
+      <div
+        className="board-toolbar"
+        onPointerDown={(event) => {
+          event.stopPropagation()
+          stopEditing()
+        }}
+      >
         <button className="nav-button wide" onClick={() => addText(viewCenter())} title="Add text">
           Text
         </button>
@@ -772,7 +899,10 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
 interface CardContentProps {
   node: CanvasNode
   editing: boolean
-  onFinish: (value: string) => void
+  // While editing: each change as it's typed, then done (Escape, Enter, or focus
+  // leaving the board). The board ends editing itself when you click elsewhere.
+  onType: (fields: Partial<CanvasNode>) => void
+  onDone: () => void
   // For text cards, which are markdown (CardText.tsx).
   boardPath: string
   garden: GardenAccess
@@ -782,25 +912,12 @@ interface CardContentProps {
 function CardContent({
   node,
   editing,
-  onFinish,
+  onType,
+  onDone,
   boardPath,
   garden,
   onToggleTask
 }: CardContentProps): React.JSX.Element {
-  // Typing shouldn't drag the card, and keys like Delete or Ctrl+Z act on the text,
-  // not the board.
-  const typingProps = {
-    autoFocus: true,
-    onPointerDown: (event: React.PointerEvent) => event.stopPropagation(),
-    onDoubleClick: (event: React.MouseEvent) => event.stopPropagation(),
-    onBlur: (event: React.FocusEvent<HTMLTextAreaElement | HTMLInputElement>) =>
-      onFinish(event.currentTarget.value),
-    onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
-      event.stopPropagation()
-      if (event.key === 'Escape') event.currentTarget.blur()
-    }
-  }
-
   if (isImage(node)) return <img src={gardenUrl(node.file!)} alt="" draggable={false} />
 
   if (node.type === 'text') {
@@ -809,7 +926,8 @@ function CardContent({
         boardPath={boardPath}
         text={node.text ?? ''}
         garden={garden}
-        onFinish={onFinish}
+        onChange={(text) => onType({ text })}
+        onDone={onDone}
       />
     ) : (
       <CardMarkdown
@@ -827,11 +945,17 @@ function CardContent({
         className="card-group-label editing"
         defaultValue={node.label ?? ''}
         placeholder="Group name"
-        {...typingProps}
+        autoFocus
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => onType({ label: event.currentTarget.value || undefined })}
+        // Typing shouldn't drag the group, and keys like Delete act on the text.
+        onPointerDown={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          typingProps.onKeyDown(event)
-          if (event.key === 'Enter') event.currentTarget.blur()
+          event.stopPropagation()
+          if (event.key === 'Enter' || event.key === 'Escape') onDone()
         }}
+        onBlur={onDone}
       />
     ) : (
       <div className="card-group-label">{node.label}</div>

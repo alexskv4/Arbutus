@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
+import CodeMirror from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorView, keymap, tooltips } from '@codemirror/view'
 import Markdown, { type Components } from 'react-markdown'
@@ -86,7 +86,7 @@ export function CardMarkdown({
   )
 
   return (
-    <div className="card-text card-markdown">
+    <div className="card-markdown">
       <Markdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </Markdown>
@@ -98,8 +98,11 @@ interface CardTextEditorProps {
   boardPath: string
   text: string
   garden: GardenAccess
-  // Called with the final text when you click away or press Escape.
-  onFinish: (text: string) => void
+  // Every change, as it's typed: the card always holds what's on screen.
+  onChange: (text: string) => void
+  // Escape, or focus leaving the editor. (Clicking elsewhere on the board ends
+  // editing from the board's side.)
+  onDone: () => void
 }
 
 // Editing a card: the same editor as a note, slash menu and "[[" links included.
@@ -107,10 +110,12 @@ export function CardTextEditor({
   boardPath,
   text,
   garden,
-  onFinish
+  onChange,
+  onDone
 }: CardTextEditorProps): React.JSX.Element {
-  const editor = useRef<ReactCodeMirrorRef>(null)
   const wrapper = useRef<HTMLDivElement>(null)
+  // Starts from the card's text once; after that the editor is the source.
+  const [initialText] = useState(text)
   const [initialGarden] = useState(garden)
   const extensions = useMemo(
     () => [
@@ -127,13 +132,14 @@ export function CardTextEditor({
       keymap.of([
         {
           key: 'Escape',
-          run: (view) => {
-            view.contentDOM.blur()
+          run: () => {
+            onDone()
             return true
           }
         }
       ])
     ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [boardPath, initialGarden]
   )
 
@@ -147,15 +153,15 @@ export function CardTextEditor({
       onDoubleClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
       onBlur={(event) => {
-        // Not when the window itself lost focus (say, to the image file picker), or
-        // focus only moved within the editor.
+        // Not when the window itself lost focus (switching apps, or the image file
+        // picker), or focus only moved within the editor.
         if (!document.hasFocus() || wrapper.current?.contains(event.relatedTarget as Node)) return
-        onFinish(editor.current?.view?.state.doc.toString() ?? text)
+        onDone()
       }}
     >
       <CodeMirror
-        ref={editor}
-        value={text}
+        value={initialText}
+        onChange={onChange}
         extensions={extensions}
         theme="none"
         basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
