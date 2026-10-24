@@ -1,5 +1,5 @@
-// Stone paths through the garden view (GardenView): stepping stones down the gaps
-// between plots, round the inside of each plot's fence, and up to every plot's gate.
+// Cobbled paths through the garden view (GardenView): walks along the gaps between
+// rows of plots and inside each plot's fence, and a path up to every plot's gate.
 // Paths never move anything: they're worked out from where the layout has already
 // put things, and drawn behind it.
 
@@ -24,13 +24,12 @@ export interface BedLayout {
   pad: { left: number; right: number; bottom: number }
 }
 
-// A stretch of path: a straight line `width` wide.
+// A stretch of path: a straight line, across or down, along its middle.
 export interface Segment {
   x1: number
   y1: number
   x2: number
   y2: number
-  width: number
 }
 
 // The paths a bed needs, as lines: a walk along its bottom and along each gap
@@ -60,36 +59,43 @@ export function pathSegments({ width, height, items, gap, pad }: BedLayout): Seg
 
   rows.forEach((row, r) => {
     if (r < rows.length - 1) {
-      segments.push({ x1: 0, y1: below[r], x2: width, y2: below[r], width: gap })
+      segments.push({ x1: 0, y1: below[r], x2: width, y2: below[r] })
     }
     // From each plot's gate down to the walk below its row (unless it's right on it).
     for (const item of row) {
       const gate = item.y + item.height
       if (!item.plot || below[r] - gate < 1) continue
       const x = item.x + item.width / 2
-      segments.push({ x1: x, y1: gate, x2: x, y2: below[r], width: gap * 0.65 })
+      segments.push({ x1: x, y1: gate, x2: x, y2: below[r] })
     }
   })
   // The bottom walk, and the sides joining the walks between rows down to it, last:
   // inside its parent a plot has less room round its edge than in its own view, so
-  // only these differ between the two, and laid after the rest they leave the
-  // stones between the plots the same in both.
+  // only these differ between the two.
   if (rows.length > 1) {
     segments.push(
-      { x1: left, y1: below[0], x2: left, y2: bottom, width: pad.left },
-      { x1: right, y1: below[0], x2: right, y2: bottom, width: pad.right }
+      { x1: left, y1: below[0], x2: left, y2: bottom },
+      { x1: right, y1: below[0], x2: right, y2: bottom }
     )
     // Each walk between rows carried on out to the sides.
     for (const y of below.slice(0, -1)) {
-      segments.push(
-        { x1: left, y1: y, x2: 0, y2: y, width: gap },
-        { x1: width, y1: y, x2: right, y2: y, width: gap }
-      )
+      segments.push({ x1: left, y1: y, x2: 0, y2: y }, { x1: width, y1: y, x2: right, y2: y })
     }
   }
-  segments.push({ x1: left, y1: bottom, x2: right, y2: bottom, width: pad.bottom })
+  // The bottom row's gate paths carried on from the bed's edge down to the walk.
+  for (const item of rows.at(-1) ?? []) {
+    if (!item.plot) continue
+    const x = item.x + item.width / 2
+    segments.push({ x1: x, y1: height, x2: x, y2: bottom })
+  }
+  segments.push({ x1: left, y1: bottom, x2: right, y2: bottom })
   return segments
 }
+
+// How wide every path is: one width throughout, so paths meet in clean corners.
+// Narrow enough to fit inside a plot's fence with soil showing either side; set by
+// the gap between plots, so it's the same inside a plot and in its own view.
+export const pathWidth = (gap: number): number => Math.round(gap * 0.42)
 
 // A repeatable random sequence (mulberry32), so a garden's stones stay put.
 function randomFrom(seed: string): () => number {
@@ -103,96 +109,83 @@ function randomFrom(seed: string): () => number {
   }
 }
 
-const fmt = (n: number): string => n.toFixed(1)
+const fmt = (n: number): string => n.toFixed(2)
 
-// An irregular, rounded stone around (x, y): `across` wide and `along` long,
-// turned to `angle` (radians).
-function stone(
-  x: number,
-  y: number,
-  across: number,
-  along: number,
-  angle: number,
-  random: () => number
-): string {
-  const corners = 7
-  const points = Array.from({ length: corners }, (_, i) => {
-    const turn = (i / corners) * Math.PI * 2 + random() * 0.5
-    const reach = 0.78 + random() * 0.27
-    const px = Math.cos(turn) * across * reach
-    const py = Math.sin(turn) * along * reach
-    return {
-      x: x + px * Math.cos(angle) - py * Math.sin(angle),
-      y: y + px * Math.sin(angle) + py * Math.cos(angle)
-    }
-  })
-  // Rounded: curves through the middles of the sides, with the corners as controls.
-  const middle = (a: { x: number; y: number }, b: { x: number; y: number }): string =>
-    `${fmt((a.x + b.x) / 2)} ${fmt((a.y + b.y) / 2)}`
-  let d = `M${middle(points[corners - 1], points[0])}`
-  for (let i = 0; i < corners; i++) {
-    d += `Q${fmt(points[i].x)} ${fmt(points[i].y)} ${middle(points[i], points[(i + 1) % corners])}`
-  }
-  return d + 'Z'
-}
+// The paving: small cobbles in staggered rows, as a tile that repeats seamlessly in
+// both directions. Two tones of stone, with the joints showing between them.
+export const COBBLE_TILE = 48
+const COBBLE_ROW = 6
 
-export interface DrawnPaths {
-  // The gravel under the stones: lines, to be stroked at each segment's width.
-  gravel: { d: string; width: number }[]
-  // The stones, and their shadows (the same stones, nudged down and right).
-  stones: string
-  shadows: string
-}
-
-// Stepping stones along `segments`. `seed` keeps each bed's stones the same every
-// time it's drawn; each segment draws from its own sequence, so a segment's stones
-// don't depend on the ones before it.
-export function drawPaths(segments: Segment[], seed: string): DrawnPaths {
-  const placed: { x: number; y: number; size: number }[] = []
+function cobbleTile(): { stones: string; light: string } {
+  const random = randomFrom('cobbles')
   let stones = ''
-  let shadows = ''
-  for (const { x1, y1, x2, y2, width } of segments) {
-    const length = Math.hypot(x2 - x1, y2 - y1)
-    if (length < 1) continue
-    const random = randomFrom(`${seed}:${fmt(x1)},${fmt(y1)},${fmt(x2)},${fmt(y2)}`)
-    // Stones about half the path's width, a little apart.
-    const size = Math.min(11, Math.max(4, width * 0.55))
-    const step = size * 1.25
-    const count = Math.max(1, Math.floor(length / step))
-    const angle = Math.atan2(y2 - y1, x2 - x1)
-    for (let k = 0; k < count; k++) {
-      const t = count === 1 ? 0.5 : (k + 0.5) / count
-      const wobble = (random() - 0.5) * size * 0.35
-      const x = x1 + (x2 - x1) * t - Math.sin(angle) * wobble
-      const y = y1 + (y2 - y1) * t + Math.cos(angle) * wobble
-      const scale = 0.82 + random() * 0.32
-      // Where paths meet, one stone is enough.
-      if (
-        placed.some((other) => Math.hypot(other.x - x, other.y - y) < (other.size + size) * 0.45)
-      ) {
-        random()
-        continue
+  let light = ''
+  for (let row = 0; row < COBBLE_TILE / COBBLE_ROW; row++) {
+    const y = row * COBBLE_ROW
+    // Stones of 4 to 7 across, the row filling the tile exactly so it wraps; each
+    // row starts somewhere different, so the joints don't line up.
+    const widths: number[] = []
+    let left = COBBLE_TILE
+    while (left > 0) {
+      const width = left < 8 ? left : 4 + Math.round(random() * 3)
+      widths.push(width)
+      left -= width
+    }
+    let x = random() * COBBLE_TILE
+    for (const width of widths) {
+      const inset = 0.55
+      // A slightly lopsided rounded stone in its cell.
+      const jitter = (): number => (random() - 0.5) * 0.7
+      const shape = (dx: number): string => {
+        const x0 = x + dx + inset + jitter()
+        const x1 = x + dx + width - inset + jitter()
+        const y0 = y + inset + jitter() * 0.6
+        const y1 = y + COBBLE_ROW - inset + jitter() * 0.6
+        const r = 1.4
+        return (
+          `M${fmt(x0 + r)} ${fmt(y0)}H${fmt(x1 - r)}Q${fmt(x1)} ${fmt(y0)} ${fmt(x1)} ${fmt(y0 + r)}` +
+          `V${fmt(y1 - r)}Q${fmt(x1)} ${fmt(y1)} ${fmt(x1 - r)} ${fmt(y1)}H${fmt(x0 + r)}` +
+          `Q${fmt(x0)} ${fmt(y1)} ${fmt(x0)} ${fmt(y1 - r)}V${fmt(y0 + r)}Q${fmt(x0)} ${fmt(y0)} ${fmt(x0 + r)} ${fmt(y0)}Z`
+        )
       }
-      placed.push({ x, y, size })
-      const across = (size / 2) * scale * 1.12
-      const along = (size / 2) * scale * 0.86
-      const turn = angle + (random() - 0.5) * 0.6
-      // Draw the shape twice from the same numbers: once as the shadow, once on top.
-      const state = random()
-      const again = randomFrom(seed + state)
-      const shapeRandom = randomFrom(seed + state)
-      shadows += stone(x + 0.5, y + 0.8, across, along, turn, again)
-      stones += stone(x, y, across, along, turn, shapeRandom)
+      // A stone running off the right edge comes back on the left.
+      const drawn = shape(0) + (x + width > COBBLE_TILE ? shape(-COBBLE_TILE) : '')
+      if (random() < 0.35) light += drawn
+      else stones += drawn
+      x += width
     }
   }
-  const widths = new Map<number, string>()
-  for (const { x1, y1, x2, y2, width } of segments) {
-    const key = Math.round(width)
-    widths.set(key, (widths.get(key) ?? '') + `M${fmt(x1)} ${fmt(y1)}L${fmt(x2)} ${fmt(y2)}`)
-  }
-  return {
-    gravel: [...widths].map(([width, d]) => ({ d, width: width * 0.7 })),
-    stones,
-    shadows
-  }
+  return { stones, light }
+}
+
+export const COBBLES = cobbleTile()
+
+// A strip of paving.
+export interface Strip {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+// The paved strips for `segments`, `across` wide (pathWidth). Each runs half its
+// width past both ends, so strips that meet overlap into a square corner, and
+// their cobbles (one grid for the whole bed) carry straight on through the join.
+export function pathStrips(segments: Segment[], across: number): Strip[] {
+  const half = across / 2
+  return segments.map(({ x1, y1, x2, y2 }) => {
+    return x1 === x2
+      ? {
+          x: x1 - half,
+          y: Math.min(y1, y2) - half,
+          width: across,
+          height: Math.abs(y2 - y1) + across
+        }
+      : {
+          x: Math.min(x1, x2) - half,
+          y: y1 - half,
+          width: Math.abs(x2 - x1) + across,
+          height: across
+        }
+  })
 }

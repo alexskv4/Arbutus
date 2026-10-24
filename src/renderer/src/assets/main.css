@@ -30,11 +30,12 @@
   --plot-gate-width: 24px;
   --plot-gate-height: 14px;
   --greenhouse-gate-image: none;
-  /* Stepping-stone paths between plots: the stones, their shadows, and the gravel
-     they're set in. Transparent to leave them out. */
+  /* Cobbled paths between plots: the cobbles in two tones, the joints between them,
+     and the edging round each path. Transparent to leave them out. */
   --path-stone: transparent;
-  --path-stone-shadow: transparent;
-  --path-gravel: transparent;
+  --path-stone-light: transparent;
+  --path-joints: transparent;
+  --path-edge: transparent;
 
   --seed-size: 10px;
   --seed-gap: 12px;
@@ -1080,18 +1081,29 @@ html.retiling::view-transition-new(root) {
   pointer-events: none;
 }
 
-.path-gravel {
-  fill: none;
-  stroke: var(--path-gravel);
-  stroke-linecap: round;
+.path-edge {
+  fill: var(--path-edge);
 }
 
-.path-shadow {
-  fill: var(--path-stone-shadow);
+.path-cobbles {
+  fill: url(#garden-cobbles);
 }
 
-.path-stone {
+/* The paving tile (paths.ts), defined once and drawn only through the paths. */
+.cobble-pattern {
+  position: absolute;
+}
+
+.cobble-joints {
+  fill: var(--path-joints);
+}
+
+.cobble-stone {
   fill: var(--path-stone);
+}
+
+.cobble-light {
+  fill: var(--path-stone-light);
 }
 
 .bed > * {

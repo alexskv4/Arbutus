@@ -5,7 +5,7 @@ import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName } from '../files'
 import { GREENHOUSE } from '../greenhouse/habits'
-import { drawPaths, pathSegments, type DrawnPaths } from '../paths'
+import { COBBLE_TILE, COBBLES, pathSegments, pathStrips, pathWidth, type Strip } from '../paths'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
 // down for a crowded one. Past MIN_ZOOM it scrolls instead.
@@ -86,10 +86,18 @@ function packBeds(garden: HTMLElement): void {
 const bedItems = (bed: HTMLElement): HTMLElement[] =>
   [...bed.children].filter((child): child is HTMLElement => !child.classList.contains('bed-paths'))
 
-// The stone paths each bed needs (paths.ts), by the folder it shows, worked out
-// from where packBeds has just put everything. Must run at zoom 1, like packBeds.
-function layPaths(garden: HTMLElement): Map<string, DrawnPaths & { pad: Pad; size: Size }> {
-  const laid = new Map<string, DrawnPaths & { pad: Pad; size: Size }>()
+// A bed's paths: its paved strips, and the room round it they reach into.
+interface BedPathsLaid {
+  strips: Strip[]
+  pad: Pad
+  size: Size
+}
+
+// The cobbled paths each bed needs (paths.ts), by the folder it shows, worked out
+// from where everything is at the garden's fitted zoom. offset* measure in the
+// garden's own (unzoomed) pixels, the same units the paths are drawn in.
+function layPaths(garden: HTMLElement): Map<string, BedPathsLaid> {
+  const laid = new Map<string, BedPathsLaid>()
   for (const bed of garden.querySelectorAll<HTMLElement>('.bed')) {
     const around = bed.parentElement ? getComputedStyle(bed.parentElement) : null
     const pad = {
@@ -98,9 +106,10 @@ function layPaths(garden: HTMLElement): Map<string, DrawnPaths & { pad: Pad; siz
       bottom: parseFloat(around?.paddingBottom ?? '') || 0
     }
     const size = { width: bed.offsetWidth, height: bed.offsetHeight }
+    const gap = parseFloat(getComputedStyle(bed).columnGap) || 0
     const segments = pathSegments({
       ...size,
-      gap: parseFloat(getComputedStyle(bed).columnGap) || 0,
+      gap,
       pad,
       items: bedItems(bed).map((item) => ({
         x: item.offsetLeft,
@@ -110,8 +119,9 @@ function layPaths(garden: HTMLElement): Map<string, DrawnPaths & { pad: Pad; siz
         plot: item.classList.contains('plot')
       }))
     })
-    const folder = bed.dataset.bed ?? ''
-    if (segments.length > 0) laid.set(folder, { ...drawPaths(segments, folder), pad, size })
+    if (segments.length > 0) {
+      laid.set(bed.dataset.bed ?? '', { strips: pathStrips(segments, pathWidth(gap)), pad, size })
+    }
   }
   return laid
 }
@@ -303,8 +313,10 @@ function GardenView({
     unmoved(() => {
       garden.style.setProperty('zoom', '1')
       packBeds(garden)
-      setPaths(layPaths(garden))
       fit()
+      // After fitting: text doesn't scale exactly with zoom, so plots' heights shift
+      // a little, and the paths must meet the gates where they actually are.
+      setPaths(layPaths(garden))
       const handoff = takeHandoff()
       const target = handoff && area.querySelector(handoff.selector)?.getBoundingClientRect()
       if (handoff && target) {
@@ -325,7 +337,12 @@ function GardenView({
     let frame = 0
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => unmoved(fit))
+      frame = requestAnimationFrame(() =>
+        unmoved(() => {
+          fit()
+          setPaths(layPaths(garden))
+        })
+      )
     })
     observer.observe(area)
     return () => {
@@ -640,6 +657,7 @@ function GardenView({
           dragged.current = false
         }}
       >
+        <CobblePattern />
         <div
           ref={lens}
           className="garden-lens"
@@ -908,11 +926,14 @@ function Bed(props: BedProps): React.JSX.Element {
   )
 }
 
-// A bed's stone paths: behind its plots, reaching out into the room round it (the
-// plot's padding, or the garden's), and never in the way of a click.
-function BedPaths({ drawn }: { drawn: DrawnPaths & { pad: Pad; size: Size } }): React.JSX.Element {
+// A bed's cobbled paths: behind its plots, reaching out into the room round it (the
+// plot's padding, or the garden's), and never in the way of a click. Every strip is
+// edged, then paved over: the edging is a little bigger, so it only shows round the
+// outside of the paving, never across the joins between strips.
+function BedPaths({ drawn }: { drawn: BedPathsLaid }): React.JSX.Element {
   const width = drawn.size.width + drawn.pad.left + drawn.pad.right
   const height = drawn.size.height + drawn.pad.bottom
+  const EDGE = 1
   return (
     <svg
       className="bed-paths"
@@ -920,11 +941,42 @@ function BedPaths({ drawn }: { drawn: DrawnPaths & { pad: Pad; size: Size } }): 
       style={{ left: -drawn.pad.left, width, height }}
       viewBox={`${-drawn.pad.left} 0 ${width} ${height}`}
     >
-      {drawn.gravel.map((gravel) => (
-        <path key={gravel.width} className="path-gravel" d={gravel.d} strokeWidth={gravel.width} />
+      {drawn.strips.map((strip, i) => (
+        <rect
+          key={`edge${i}`}
+          className="path-edge"
+          x={strip.x - EDGE}
+          y={strip.y - EDGE}
+          width={strip.width + EDGE * 2}
+          height={strip.height + EDGE * 2}
+          rx={2.5}
+        />
       ))}
-      <path className="path-shadow" d={drawn.shadows} />
-      <path className="path-stone" d={drawn.stones} />
+      {drawn.strips.map((strip, i) => (
+        <rect key={i} className="path-cobbles" {...strip} rx={1.8} />
+      ))}
+    </svg>
+  )
+}
+
+// The paving tile every path is filled with (paths.ts). Defined once for the whole
+// view; each bed's paths line up on it from their own top-left corner, which is
+// the same inside a plot and in that plot's own view.
+function CobblePattern(): React.JSX.Element {
+  return (
+    <svg className="cobble-pattern" aria-hidden="true" width="0" height="0">
+      <defs>
+        <pattern
+          id="garden-cobbles"
+          patternUnits="userSpaceOnUse"
+          width={COBBLE_TILE}
+          height={COBBLE_TILE}
+        >
+          <rect className="cobble-joints" width={COBBLE_TILE} height={COBBLE_TILE} />
+          <path className="cobble-stone" d={COBBLES.stones} />
+          <path className="cobble-light" d={COBBLES.light} />
+        </pattern>
+      </defs>
     </svg>
   )
 }

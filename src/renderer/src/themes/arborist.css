@@ -22,14 +22,16 @@
   --plot-border-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M0 4H32M0 28H32M4 0V32M28 0V32' fill='none' stroke='%238f6640' stroke-width='2.6'/><g fill='%236b4a2b' stroke='%233b2817' stroke-width='0.8'><rect x='1' y='1' width='6' height='6' rx='1'/><rect x='25' y='1' width='6' height='6' rx='1'/><rect x='1' y='25' width='6' height='6' rx='1'/><rect x='25' y='25' width='6' height='6' rx='1'/><rect x='14' y='2' width='4' height='4' rx='0.6'/><rect x='14' y='26' width='4' height='4' rx='0.6'/><rect x='2' y='14' width='4' height='4' rx='0.6'/><rect x='26' y='14' width='4' height='4' rx='0.6'/></g></svg>")
     8 round;
   --plot-padding: 14px;
-  /* A gap in the fence between two posts, with a step stone: the plot's gate. */
-  --plot-gate-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'><rect x='4' y='3' width='16' height='8' rx='1.5' fill='%233b2e20'/><ellipse cx='12' cy='7.2' rx='4.6' ry='2.7' fill='%23958c78'/><ellipse cx='12' cy='6.6' rx='4.2' ry='2.2' fill='%23aaa18c'/><rect x='0.5' y='0.5' width='4' height='13' rx='1' fill='%236b4a2b' stroke='%233b2817' stroke-width='0.8'/><rect x='19.5' y='0.5' width='4' height='13' rx='1' fill='%236b4a2b' stroke='%233b2817' stroke-width='0.8'/><circle cx='2.5' cy='2.4' r='1.1' fill='%238f6640'/><circle cx='21.5' cy='2.4' r='1.1' fill='%238f6640'/></svg>");
+  /* A gap in the fence between two posts, cobbled like the paths: the plot's gate.
+     (The cobbles' colours match --path-* below.) */
+  --plot-gate-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'><rect x='4' y='2' width='16' height='10' fill='%232b241b'/><g fill='%236f6859'><rect x='4.5' y='2.5' width='4.4' height='4.2' rx='1.2'/><rect x='14.6' y='2.5' width='4.9' height='4.2' rx='1.2'/><rect x='7.4' y='7.3' width='4.6' height='4.2' rx='1.2'/><rect x='17.1' y='7.3' width='2.4' height='4.2' rx='1.1'/></g><g fill='%23827a69'><rect x='9.4' y='2.5' width='4.7' height='4.2' rx='1.2'/><rect x='4.5' y='7.3' width='2.4' height='4.2' rx='1.1'/><rect x='12.5' y='7.3' width='4.1' height='4.2' rx='1.2'/></g><rect x='0.5' y='0.5' width='4' height='13' rx='1' fill='%236b4a2b' stroke='%233b2817' stroke-width='0.8'/><rect x='19.5' y='0.5' width='4' height='13' rx='1' fill='%236b4a2b' stroke='%233b2817' stroke-width='0.8'/><circle cx='2.5' cy='2.4' r='1.1' fill='%238f6640'/><circle cx='21.5' cy='2.4' r='1.1' fill='%238f6640'/></svg>");
   /* The greenhouse's glass door. */
   --greenhouse-gate-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'><rect x='5' y='1' width='14' height='12.5' rx='1' fill='rgba(190,225,215,0.22)' stroke='%23bfe1d7' stroke-width='1.1'/><path d='M12 1V13.5M5 7H19' stroke='%23bfe1d7' stroke-width='0.8'/><circle cx='10.6' cy='8.6' r='0.7' fill='%23e8c170'/></svg>");
-  /* Stepping stones in gravel between the plots. */
-  --path-stone: #7f7868;
-  --path-stone-shadow: #2a241b;
-  --path-gravel: rgba(110, 96, 72, 0.16);
+  /* Cobbled paths between the plots, edged with darker stone. */
+  --path-stone: #6f6859;
+  --path-stone-light: #827a69;
+  --path-joints: #2b241b;
+  --path-edge: #3d3326;
   --plot-background: rgba(74, 52, 30, 0.22);
   --plot-background-hover: rgba(104, 76, 42, 0.34);
   --plot-label: #c9a676;
