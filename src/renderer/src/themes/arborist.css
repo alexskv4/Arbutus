@@ -1,0 +1,75 @@
+/* Arborist: a forest garden. Deep greens, woody browns, trees for seeds and
+   post-and-rail fences around the plots. Only variables: see the tokens in
+   assets/main.css for everything a theme can set. */
+[data-theme='arborist'] {
+  /* Palette */
+  --ev-c-black: #0f1912;
+  --ev-c-black-soft: #142219;
+  --ev-c-black-mute: #1b2c20;
+  --ev-c-gray-1: #5f7d53;
+  --ev-c-gray-2: #3b5536;
+  --ev-c-gray-3: #273c28;
+  --ev-c-text-1: #e8e3cf;
+  --ev-c-text-2: rgba(218, 224, 198, 0.7);
+  --ev-c-text-3: rgba(190, 206, 168, 0.45);
+
+  --accent: #9cc27a;
+  --accent-text: #132011;
+  --error-text: #e3a48a;
+
+  /* Plots: soil-tinted ground inside a wooden fence */
+  --plot-border-width: 8px;
+  --plot-border-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M0 4H32M0 28H32M4 0V32M28 0V32' fill='none' stroke='%238f6640' stroke-width='2.6'/><g fill='%236b4a2b' stroke='%233b2817' stroke-width='0.8'><rect x='1' y='1' width='6' height='6' rx='1'/><rect x='25' y='1' width='6' height='6' rx='1'/><rect x='1' y='25' width='6' height='6' rx='1'/><rect x='25' y='25' width='6' height='6' rx='1'/><rect x='14' y='2' width='4' height='4' rx='0.6'/><rect x='14' y='26' width='4' height='4' rx='0.6'/><rect x='2' y='14' width='4' height='4' rx='0.6'/><rect x='26' y='14' width='4' height='4' rx='0.6'/></g></svg>")
+    8 round;
+  --plot-padding: 14px;
+  --plot-background: rgba(74, 52, 30, 0.22);
+  --plot-background-hover: rgba(104, 76, 42, 0.34);
+  --plot-label: #c9a676;
+  --plot-label-hover: #ecca95;
+
+  /* Seeds: trees. Pine, oak, birch and shrub, picked per seed from its path. */
+  --seed-size: 18px;
+  --seed-gap: 8px;
+  --seed-fill: transparent;
+  --seed-fill-hover: transparent;
+  --seed-radius: 0;
+  --seed-hover-scale: 1.25;
+  --seed-hover-filter: brightness(1.3) drop-shadow(0 0 4px rgba(156, 194, 122, 0.55));
+  --seed-image-0: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9' y='16' width='2' height='4' fill='%236b4a2b'/><path d='M10 1L15 7.5H12.6L16.5 12.5H13.4L17.5 17.5H2.5L6.6 12.5H3.5L7.4 7.5H5Z' fill='%23336b3f'/><path d='M10 1L15 7.5H12.6L16.5 12.5H13.4L17.5 17.5H10Z' fill='%23295a34'/></svg>");
+  --seed-image-1: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='8.9' y='11' width='2.2' height='9' fill='%236b4a2b'/><circle cx='10' cy='8' r='6.5' fill='%234d8743'/><circle cx='6.8' cy='10' r='3.6' fill='%233f733a'/><circle cx='13.3' cy='9.6' r='3.7' fill='%235a9a4e'/><circle cx='9' cy='5.5' r='2.4' fill='%2367a95a'/></svg>");
+  --seed-image-2: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.2' y='10' width='1.6' height='10' fill='%23ddd5c0'/><rect x='9.2' y='13' width='1.6' height='0.8' fill='%23333'/><rect x='9.2' y='16.5' width='1.6' height='0.7' fill='%23333'/><ellipse cx='10' cy='7.5' rx='4.6' ry='7' fill='%238db45c'/><ellipse cx='11.4' cy='6' rx='2' ry='3.6' fill='%23a3c873'/></svg>");
+  --seed-image-3: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><circle cx='6' cy='14.5' r='4.5' fill='%233a6534'/><circle cx='14' cy='14.5' r='4.5' fill='%23436f3b'/><circle cx='10' cy='11.5' r='5.2' fill='%23558c48'/><circle cx='7.5' cy='10' r='1' fill='%23c25b4a'/><circle cx='12.5' cy='12.5' r='1' fill='%23c25b4a'/></svg>");
+  /* Boards: a wooden signpost. */
+  --board-seed-fill: transparent;
+  --board-seed-radius: 0;
+  --board-seed-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9' y='9' width='2' height='11' fill='%235a3d27'/><rect x='2' y='2.5' width='16' height='8' rx='1' fill='%239b6b43'/><rect x='2' y='2.5' width='16' height='1.8' rx='1' fill='%23b8845a'/><path d='M5 6.5H15M5 8.3H12' stroke='%236b4a2b' stroke-width='0.8'/></svg>");
+
+  --seed-label-background: #1d2e22;
+  --seed-label-border: #4a3523;
+
+  /* Boards: a mossy surface, bark-edged cards, fenced groups */
+  --board-dot: rgba(156, 194, 122, 0.1);
+  --card-background: #182a1e;
+  --card-border: #4a3523;
+  --card-selected: #9cc27a;
+  --card-label: #c9a676;
+  --group-border-width: 8px;
+  --group-border-image: var(--plot-border-image);
+  --group-background: rgba(74, 52, 30, 0.14);
+  --marquee-border: #9cc27a;
+  --marquee-background: rgba(156, 194, 122, 0.08);
+
+  /* The note editor */
+  --editor-caret: #9cc27a;
+  --editor-selection: rgba(156, 194, 122, 0.22);
+  --md-heading: #d9b47e;
+  --md-emphasis: #e8e3cf;
+  --md-link: #9cc27a;
+  --md-mark: rgba(201, 166, 118, 0.6);
+  --md-code: #c7a27a;
+  --md-quote: rgba(218, 224, 198, 0.7);
+
+  --scrollbar-thumb: rgba(156, 194, 122, 0.2);
+  --scrollbar-thumb-hover: rgba(156, 194, 122, 0.38);
+  --panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}

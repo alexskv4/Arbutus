@@ -202,6 +202,14 @@ function Bed({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element 
   )
 }
 
+// One of four kinds for a seed, fixed by its path, so a theme can draw seeds
+// differently (Arborist's pines, oaks, birches and shrubs) and each keeps its look.
+function variantOf(path: string): number {
+  let hash = 0
+  for (let i = 0; i < path.length; i++) hash = (hash * 31 + path.charCodeAt(i)) | 0
+  return Math.abs(hash) % 4
+}
+
 interface SeedsProps {
   notes: TreeNode[]
   onOpen: (path: string) => void
@@ -221,6 +229,7 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
             // Boards get their own marker, so they stand out from notes.
             className={note.kind === 'board' ? 'seed board-seed' : 'seed'}
             data-path={note.path}
+            data-variant={variantOf(note.path)}
             aria-label={name}
             onClick={(event) => {
               event.stopPropagation()

@@ -3,6 +3,7 @@ import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView } from '@codemirror/view'
 import { images } from '../editor/images'
+import { editorTheme } from '../editor/theme'
 import { useAutosave } from '../useAutosave'
 
 interface NoteEditorProps {
@@ -16,7 +17,10 @@ function NoteEditor({ path, initialContent }: NoteEditorProps): React.JSX.Elemen
   // CodeMirror always hands back "\n" line endings. Restore the file's own
   // endings on save so we never rewrite a file just because of how it was opened.
   const eol = initialContent.includes('\r\n') ? '\r\n' : '\n'
-  const extensions = useMemo(() => [markdown(), EditorView.lineWrapping, images(path)], [path])
+  const extensions = useMemo(
+    () => [markdown(), EditorView.lineWrapping, editorTheme, images(path)],
+    [path]
+  )
   const save = useAutosave(path)
 
   return (
@@ -24,7 +28,7 @@ function NoteEditor({ path, initialContent }: NoteEditorProps): React.JSX.Elemen
       value={initialContent}
       onChange={(value) => save(eol === '\n' ? value : value.replace(/\n/g, eol))}
       extensions={extensions}
-      theme="dark"
+      theme="none"
       basicSetup={{ lineNumbers: false, foldGutter: false }}
       autoFocus
     />

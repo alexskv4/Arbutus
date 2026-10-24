@@ -10,6 +10,7 @@ interface NavBarProps {
   onToggleSidebar: () => void
   // Only offered in the garden view, where you can watch it grow.
   onPlant?: (kind: TreeNode['kind'], name: string) => Promise<() => void>
+  onOpenSettings: () => void
 }
 
 function NavBar({
@@ -17,7 +18,8 @@ function NavBar({
   onNavigate,
   sidebarOpen,
   onToggleSidebar,
-  onPlant
+  onPlant,
+  onOpenSettings
 }: NavBarProps): React.JSX.Element {
   const parts = path ? path.split('/') : []
   const parent = parts.slice(0, -1).join('/')
@@ -60,7 +62,12 @@ function NavBar({
           )
         })}
       </ol>
-      {onPlant && <PlantButton onPlant={onPlant} />}
+      <div className="nav-end">
+        {onPlant && <PlantButton onPlant={onPlant} />}
+        <button className="nav-button" onClick={onOpenSettings} title="Settings (Ctrl+,)">
+          ⚙
+        </button>
+      </div>
     </nav>
   )
 }

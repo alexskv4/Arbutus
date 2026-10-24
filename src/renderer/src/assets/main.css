@@ -1,7 +1,10 @@
 @import './base.css';
 
-/* Garden tokens. A theme only needs to override these. */
-:root {
+/* Garden tokens. A theme (themes/*.css) only needs to override these.
+   Declared on every [data-theme] element too, not just :root, so a theme preview
+   inside the settings works out its own values from its own palette. */
+:root,
+[data-theme] {
   --garden-padding: 40px;
   /* Space between plots and seed groups, both in the garden and inside a plot.
      Keep them equal so zooming into a plot lines up with its own view. */
@@ -18,11 +21,28 @@
   --plot-label: var(--ev-c-text-3);
   --plot-label-size: 12px;
   --plot-label-hover: var(--ev-c-text-1);
+  /* An image drawn around the plot's edge instead of the line (border-image syntax,
+     drawn at --plot-border-width). Arborist uses it for fences. */
+  --plot-border-image: none;
 
   --seed-size: 10px;
   --seed-gap: 12px;
   --seed-color: var(--ev-c-text-3);
   --seed-color-hover: var(--ev-c-text-1);
+  /* What a seed is painted with: a fill, plus optionally a picture on top. Each
+     seed is given one of four kinds (data-variant 0-3) from its path, so a theme
+     can draw different pictures for each, like different trees. */
+  --seed-fill: var(--seed-color);
+  --seed-fill-hover: var(--seed-color-hover);
+  --seed-image-0: none;
+  --seed-image-1: none;
+  --seed-image-2: none;
+  --seed-image-3: none;
+  --seed-radius: 50%;
+  --seed-hover-scale: 1.4;
+  --seed-hover-filter: none;
+  --board-seed-image: none;
+  --board-seed-fill: var(--seed-color);
 
   --seed-label-background: var(--ev-c-black-mute);
   --seed-label-text: var(--ev-c-text-1);
@@ -50,6 +70,20 @@
   --toggle-on-background: var(--accent);
   --toggle-on-text: var(--accent-text);
 
+  /* The note editor (editor/theme.ts). */
+  --editor-font: inherit;
+  --editor-line-height: 1.7;
+  --editor-text: var(--ev-c-text-1);
+  --editor-caret: var(--ev-c-text-1);
+  --editor-selection: rgba(255, 255, 255, 0.14);
+  --editor-active-line: transparent;
+  --md-heading: var(--ev-c-text-1);
+  --md-emphasis: var(--ev-c-text-1);
+  --md-link: #8ab4f8;
+  --md-mark: var(--ev-c-text-3);
+  --md-code: #d7ba7d;
+  --md-quote: var(--ev-c-text-2);
+
   --note-image-max-height: 60vh;
   --note-image-radius: 6px;
   --note-image-spacing: 8px;
@@ -64,6 +98,8 @@
   --card-label: var(--ev-c-text-2);
   --board-seed-radius: 2px;
   --group-border: var(--ev-c-gray-1);
+  --group-border-width: 1px;
+  --group-border-image: none;
   --group-background: rgba(255, 255, 255, 0.02);
   --marquee-border: var(--ev-c-text-3);
   --marquee-background: rgba(255, 255, 255, 0.05);
@@ -310,6 +346,7 @@ button.crumb:hover {
   min-height: var(--plot-min-size);
   padding: var(--plot-padding);
   border: var(--plot-border-width) solid var(--plot-border);
+  border-image: var(--plot-border-image);
   border-radius: var(--plot-radius);
   background: var(--plot-background);
   cursor: pointer;
@@ -355,10 +392,163 @@ html.retiling::view-transition-new(root) {
   animation: none;
 }
 
+/* Right-hand end of the nav bar: + and settings. */
+.nav-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
 /* The + panel in the nav bar. */
 .plant {
   position: relative;
-  margin-left: auto;
+}
+
+/* Settings window (Settings.tsx). */
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.5);
+  animation: settings-in var(--hover-duration) ease-out;
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.settings {
+  display: flex;
+  width: min(860px, 100%);
+  height: min(600px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: calc(var(--panel-radius) * 1.5);
+  background: var(--color-background);
+  box-shadow: var(--panel-shadow);
+}
+
+.settings-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 190px;
+  flex-shrink: 0;
+  padding: 16px 10px;
+  background: var(--color-background-soft);
+}
+
+.settings-title {
+  padding: 0 10px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ev-c-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.settings-tab {
+  padding: 6px 10px;
+  border-radius: 4px;
+  text-align: left;
+  color: var(--nav-text);
+}
+
+.settings-tab.active {
+  background: var(--ev-c-gray-3);
+  color: var(--nav-text-current);
+}
+
+.settings-body {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px;
+}
+
+.settings-body h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.settings-hint {
+  margin: 2px 0 20px;
+  color: var(--ev-c-text-3);
+  font-size: 14px;
+}
+
+.settings-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  font-size: 20px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 10px 14px;
+  border: 2px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  text-align: left;
+  transition: border-color var(--hover-duration);
+}
+
+.theme-card:hover {
+  border-color: var(--ev-c-gray-1);
+}
+
+.theme-card.selected {
+  border-color: var(--accent);
+}
+
+.theme-name {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.theme-description {
+  color: var(--ev-c-text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* A little garden in the card's own theme: it uses the real .plot and .seed styles. */
+.theme-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  height: 140px;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: calc(var(--panel-radius) - 2px);
+  background: var(--color-background);
+  pointer-events: none;
+}
+
+.theme-preview .plot {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+}
+
+.theme-preview .plot-name {
+  display: block;
+  contain: none;
 }
 
 .plant-panel {
@@ -470,26 +660,45 @@ html.retiling::view-transition-new(root) {
 }
 
 .seed {
+  --seed-image: var(--seed-image-0);
   width: var(--seed-size);
   height: var(--seed-size);
   padding: 0;
-  border-radius: 50%;
-  background: var(--seed-color);
+  border-radius: var(--seed-radius);
+  background:
+    var(--seed-image) center / contain no-repeat,
+    var(--seed-fill);
   transition:
-    background 120ms,
-    transform 120ms;
+    background-color 120ms,
+    transform 120ms,
+    filter 120ms;
 }
 
-.seed:hover,
-.seed:focus-visible {
-  background: var(--seed-color-hover);
-  transform: scale(1.4);
-  outline: none;
+.seed[data-variant='1'] {
+  --seed-image: var(--seed-image-1);
+}
+
+.seed[data-variant='2'] {
+  --seed-image: var(--seed-image-2);
+}
+
+.seed[data-variant='3'] {
+  --seed-image: var(--seed-image-3);
 }
 
 /* Not ".board": that's the board editor's canvas, and its styles would leak in. */
 .seed.board-seed {
+  --seed-image: var(--board-seed-image);
+  --seed-fill: var(--board-seed-fill);
   border-radius: var(--board-seed-radius);
+}
+
+.seed:hover,
+.seed:focus-visible {
+  --seed-fill: var(--seed-fill-hover);
+  transform: scale(var(--seed-hover-scale));
+  filter: var(--seed-hover-filter);
+  outline: none;
 }
 
 /* Boards (BoardEditor): cards placed freely on a dotted surface you can pan and
@@ -673,7 +882,8 @@ html.retiling::view-transition-new(root) {
 }
 
 .card-group {
-  border: 1px dashed var(--group-border);
+  border: var(--group-border-width) dashed var(--group-border);
+  border-image: var(--group-border-image);
   background: var(--group-background);
 }
 

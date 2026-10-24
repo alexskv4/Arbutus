@@ -5,7 +5,9 @@ import FileTree from './components/FileTree'
 import GardenView from './components/GardenView'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
+import Settings from './components/Settings'
 import { isBoard } from './files'
+import { applyTheme, savedTheme } from './themes'
 import { retile } from './retile'
 import { zoomBetween } from './zoom'
 
@@ -41,18 +43,30 @@ function App(): React.JSX.Element {
     () => localStorage.getItem(SIDEBAR_KEY) !== 'closed'
   )
 
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [theme, setTheme] = useState(savedTheme)
+
   const toggleSidebar = (): void => setSidebarOpen((open) => !open)
+
+  const chooseTheme = (id: string): void => {
+    applyTheme(id)
+    setTheme(id)
+  }
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? 'open' : 'closed')
   }, [sidebarOpen])
 
-  // Ctrl+B, as in VS Code.
+  // Ctrl+B toggles the sidebar and Ctrl+, opens settings, as in VS Code.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+      if (!(event.ctrlKey || event.metaKey)) return
+      if (event.key.toLowerCase() === 'b') {
         event.preventDefault()
         toggleSidebar()
+      } else if (event.key === ',') {
+        event.preventDefault()
+        setSettingsOpen(true)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -130,6 +144,7 @@ function App(): React.JSX.Element {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={toggleSidebar}
           onPlant={note ? undefined : plant}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
         <div className="content-body">
           {note && isBoard(note.path) ? (
@@ -145,6 +160,9 @@ function App(): React.JSX.Element {
           )}
         </div>
       </main>
+      {settingsOpen && (
+        <Settings theme={theme} onTheme={chooseTheme} onClose={() => setSettingsOpen(false)} />
+      )}
     </div>
   )
 }

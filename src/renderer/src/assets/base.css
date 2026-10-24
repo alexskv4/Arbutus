@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme] {
   --ev-c-white: #ffffff;
   --ev-c-white-soft: #f8f8f8;
   --ev-c-white-mute: #f2f2f2;
@@ -23,7 +24,8 @@
   --ev-button-alt-hover-bg: var(--ev-c-gray-2);
 }
 
-:root {
+:root,
+[data-theme] {
   --color-background: var(--ev-c-black);
   --color-background-soft: var(--ev-c-black-soft);
   --color-background-mute: var(--ev-c-black-mute);
