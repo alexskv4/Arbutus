@@ -9,7 +9,7 @@ import Settings from './components/Settings'
 import { isBoard } from './files'
 import { applyTheme, savedTheme } from './themes'
 import { retile } from './retile'
-import { crossfade, zoomBetween } from './zoom'
+import { crossfade, zoomBetween, zoomSeed } from './zoom'
 
 // A place you can be: a plot shown in the garden view, or a seed (tree or board) open.
 interface Place {
@@ -75,16 +75,33 @@ function App(): React.JSX.Element {
     if (!place) return
     setHistory({ ...history, at })
     if (place.kind === 'plot') {
-      setNote(null)
-      setFolder(place.path)
+      if (note) leaveSeed(place.path)
+      else setFolder(place.path)
     } else {
       window.api
         .readFile(place.path)
-        .then((content) => setNote({ path: place.path, content }))
+        .then((content) => showSeed(place.path, content))
         .catch(() => {
           // It's been moved or deleted since; stay where you are.
         })
     }
+  }
+
+  // Shows a tree or board: zooming into its dot from the garden, or a quick
+  // cross-fade from another tree or board.
+  const showSeed = (path: string, content: string): void => {
+    const update = (): void => setNote({ path, content })
+    if (note) crossfade(update)
+    else zoomSeed('in', path, update)
+  }
+
+  // From a tree or board back to a plot, zooming out to where its dot is.
+  const leaveSeed = (plot: string): void => {
+    if (!note) return
+    zoomSeed('out', note.path, () => {
+      setNote(null)
+      setFolder(plot)
+    })
   }
 
   // The keyboard and mouse listeners below are set up once; they reach the latest
@@ -152,8 +169,7 @@ function App(): React.JSX.Element {
   const goToFolder = (path: string): void => {
     record({ kind: 'plot', path })
     if (note) {
-      setNote(null)
-      setFolder(path)
+      leaveSeed(path)
     } else {
       zoomBetween(folder, path, () => setFolder(path))
     }
@@ -206,7 +222,7 @@ function App(): React.JSX.Element {
 
   const selectNote = async (path: string): Promise<void> => {
     const content = await window.api.readFile(path)
-    setNote({ path, content })
+    showSeed(path, content)
     record({ kind: 'seed', path })
   }
 

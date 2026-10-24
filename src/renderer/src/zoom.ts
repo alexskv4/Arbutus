@@ -113,11 +113,21 @@ function timing(): KeyframeAnimationOptions {
   }
 }
 
-function animate(which: 'old' | 'new', keyframes: Keyframe[]): void {
-  document.documentElement.animate(keyframes, {
-    ...timing(),
-    pseudoElement: `::view-transition-${which}(${NAME})`
-  })
+// Animations on a transition's snapshots hold their last frame until the transition
+// ends; then they're cancelled, so they don't linger on the page afterwards.
+function animator(
+  transition: ViewTransition
+): (which: 'old' | 'new', keyframes: Keyframe[]) => void {
+  const running: Animation[] = []
+  transition.finished.finally(() => running.forEach((animation) => animation.cancel()))
+  return (which, keyframes) => {
+    running.push(
+      document.documentElement.animate(keyframes, {
+        ...timing(),
+        pseudoElement: `::view-transition-${which}(${NAME})`
+      })
+    )
+  }
 }
 
 // Moves between two folders in the garden view like a camera. Zooming in, the
@@ -150,29 +160,30 @@ export function zoomBetween(from: string, to: string, update: () => void): void 
     else outer = measureOuter(plot)
   })
 
+  const play = animator(transition)
   transition.ready.then(() => {
     if (!outer) return
     const camera = cameraFor(area.getBoundingClientRect(), outer, inner)
     // Both views move together, lined up. Fading one into the other only changes
     // what isn't shared: the neighbours, and the plot's own outline and label.
     if (zoomingIn) {
-      animate('old', [
+      play('old', [
         { transform: 'none', opacity: 1 },
         { opacity: 1, offset: 0.3 },
         { transform: zoomedIn(camera), opacity: 0 }
       ])
-      animate('new', [
+      play('new', [
         { transform: shrunkInto(camera), opacity: 0 },
         { opacity: 0, offset: 0.3 },
         { transform: 'none', opacity: 1 }
       ])
     } else {
-      animate('old', [
+      play('old', [
         { transform: 'none', opacity: 1 },
         { opacity: 0, offset: 0.7 },
         { transform: shrunkInto(camera), opacity: 0 }
       ])
-      animate('new', [
+      play('new', [
         { transform: zoomedIn(camera), opacity: 0 },
         { opacity: 1, offset: 0.7 },
         { transform: 'none', opacity: 1 }
@@ -181,5 +192,83 @@ export function zoomBetween(from: string, to: string, update: () => void): void 
   })
   // Skipped (say, the window is hidden): the update still happens, just without animating.
   transition.ready.catch(() => {})
+  transition.finished.finally(() => area.style.removeProperty('view-transition-name'))
+}
+
+// How far the garden grows as you zoom into a seed, and how small a tree or board
+// starts as it opens out of it.
+const SEED_ZOOM = 4
+const OPEN_FROM = 0.6
+
+interface Point {
+  x: number
+  y: number
+}
+
+// Scales by `scale` around point `at` (in garden-area pixels).
+const scaleAround = (at: Point, scale: number): string =>
+  `translate(${at.x * (1 - scale)}px, ${at.y * (1 - scale)}px) scale(${scale})`
+
+// The middle of a seed's dot in the garden view, if it's on screen.
+function seedPoint(seedPath: string): Point | null {
+  const area = gardenArea()?.getBoundingClientRect()
+  const seed = document.querySelector(`.seed[data-path="${CSS.escape(seedPath)}"]`)
+  if (!area || !seed) return null
+  const dot = seed.getBoundingClientRect()
+  return { x: dot.left + dot.width / 2 - area.left, y: dot.top + dot.height / 2 - area.top }
+}
+
+// Opening a tree or board from the garden ('in'), or going from one back to the
+// garden ('out'). In: the garden zooms into the seed's dot while the tree or board
+// grows out of it. Out: the reverse. Without the dot on screen, around the middle.
+export function zoomSeed(direction: 'in' | 'out', seedPath: string, update: () => void): void {
+  const area = gardenArea()
+  if (
+    !document.startViewTransition ||
+    !area ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    update()
+    return
+  }
+
+  // The dot is in the garden view: before the update going in, after it coming out.
+  let point = direction === 'in' ? seedPoint(seedPath) : null
+  area.style.setProperty('view-transition-name', NAME)
+  const transition = document.startViewTransition(() => {
+    flushSync(update)
+    if (direction === 'out') point = seedPoint(seedPath)
+  })
+
+  const play = animator(transition)
+  transition.ready
+    .then(() => {
+      const box = area.getBoundingClientRect()
+      const at = point ?? { x: box.width / 2, y: box.height / 2 }
+      if (direction === 'in') {
+        play('old', [
+          { transform: 'none', opacity: 1 },
+          { transform: scaleAround(at, SEED_ZOOM), opacity: 0 }
+        ])
+        play('new', [
+          { transform: scaleAround(at, OPEN_FROM), opacity: 0 },
+          { opacity: 0, offset: 0.2 },
+          { transform: 'none', opacity: 1 }
+        ])
+      } else {
+        play('old', [
+          { transform: 'none', opacity: 1 },
+          { opacity: 0, offset: 0.6 },
+          { transform: scaleAround(at, OPEN_FROM), opacity: 0 }
+        ])
+        play('new', [
+          { transform: scaleAround(at, SEED_ZOOM), opacity: 0 },
+          { opacity: 1, offset: 0.5 },
+          { transform: 'none', opacity: 1 }
+        ])
+      }
+    })
+    // Skipped (say, the window is hidden): the update still happens, just without animating.
+    .catch(() => {})
   transition.finished.finally(() => area.style.removeProperty('view-transition-name'))
 }
