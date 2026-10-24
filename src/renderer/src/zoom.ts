@@ -133,15 +133,21 @@ function animator(
 // Moves between two folders in the garden view like a camera. Zooming in, the
 // garden scales up around the plot until its contents are the size and place they
 // will be in the plot's own view, while the neighbours fade away. Zooming out plays
-// the same move backwards. Any other move, or reduced motion, just runs `update`.
+// the same move backwards. A move sideways, to a plot that's neither inside nor
+// around this one (say, to the greenhouse), cross-fades. Reduced motion just runs
+// `update`.
 export function zoomBetween(from: string, to: string, update: () => void): void {
   const zoomingIn = isBelow(to, from)
   const area = gardenArea()
+  if (from !== to && !zoomingIn && !isBelow(from, to)) {
+    crossfade(update)
+    return
+  }
   if (
     !document.startViewTransition ||
     !area ||
     matchMedia('(prefers-reduced-motion: reduce)').matches ||
-    (!zoomingIn && !isBelow(from, to))
+    from === to
   ) {
     update()
     return

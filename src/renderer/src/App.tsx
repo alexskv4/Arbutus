@@ -78,7 +78,7 @@ function App(): React.JSX.Element {
     setHistory({ ...history, at })
     if (place.kind === 'plot') {
       if (note) leaveSeed(place.path)
-      else setFolder(place.path)
+      else zoomBetween(folder, place.path, () => setFolder(place.path))
     } else {
       window.api
         .readFile(place.path)
@@ -177,6 +177,33 @@ function App(): React.JSX.Element {
     }
   }
 
+  // Up a level, as the ↑ button: from a tree or board to its plot, from a plot to
+  // the one around it. Nothing at the top of the garden.
+  const goUp = (): void => {
+    const path = note?.path ?? folder
+    if (path) goToFolder(path.split('/').slice(0, -1).join('/'))
+  }
+  const goUpRef = useRef(goUp)
+  useEffect(() => {
+    goUpRef.current = goUp
+  })
+
+  // Escape goes up a level, unless it has something nearer to do: closing a dialog,
+  // menu or panel, leaving a text box, or whatever the board or editor used it for.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target as HTMLElement
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      const open =
+        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete'
+      if (document.querySelector(open)) return
+      goUpRef.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const openGarden = async (): Promise<void> => {
     const chosen = await window.api.openGarden()
     if (chosen) await showGarden(chosen)
@@ -261,7 +288,12 @@ function App(): React.JSX.Element {
           // The greenhouse plants habits its own way.
           onPlant={note || folder === GREENHOUSE ? undefined : plant}
           inGreenhouse={!note && folder === GREENHOUSE}
-          onGreenhouse={() => goToFolder(GREENHOUSE)}
+          onGreenhouse={() => {
+            // A toggle: out of the greenhouse goes back to wherever you came from.
+            if (note || folder !== GREENHOUSE) goToFolder(GREENHOUSE)
+            else if (history.at > 0) travel(-1)
+            else goToFolder('')
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
           onBack={history.at > 0 ? () => travel(-1) : undefined}
           onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}

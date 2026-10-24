@@ -1170,8 +1170,11 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       duplicateSelected()
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       removeSelected()
-    } else if (event.key === 'Escape') {
+    } else if (event.key === 'Escape' && (selected.length > 0 || selectMode)) {
+      // Clears the selection first; with nothing to clear, Escape goes up a level (App).
+      event.preventDefault()
       setSelected([])
+      setSelectMode(false)
     }
   }
 

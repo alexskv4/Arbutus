@@ -10,7 +10,8 @@ interface NavBarProps {
   onToggleSidebar: () => void
   // Only offered in the garden view, where you can watch it grow.
   onPlant?: (kind: TreeNode['kind'], name: string) => Promise<() => void>
-  // The greenhouse, where habits grow: whether you're in it, and going there.
+  // The greenhouse, where habits grow: whether you're in it, and the button that
+  // goes there (or back out again).
   inGreenhouse: boolean
   onGreenhouse: () => void
   onOpenSettings: () => void
@@ -84,11 +85,16 @@ function NavBar({
         })}
       </ol>
       <div className="nav-end">
+        {onPlant && <PlantButton onPlant={onPlant} />}
         <button
           className={inGreenhouse ? 'nav-button active' : 'nav-button'}
           onClick={onGreenhouse}
           aria-pressed={inGreenhouse}
-          title="Greenhouse: habits and what's due today"
+          title={
+            inGreenhouse
+              ? 'Leave the greenhouse (back to where you were)'
+              : "Greenhouse: habits and what's due today"
+          }
         >
           {/* A little glasshouse. */}
           <svg className="nav-icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -96,7 +102,6 @@ function NavBar({
             <path d="M8 2.5V14M2 9.5H14M5 5V14M11 5V14" />
           </svg>
         </button>
-        {onPlant && <PlantButton onPlant={onPlant} />}
         <button className="nav-button" onClick={onOpenSettings} title="Settings (Ctrl+,)">
           ⚙
         </button>
