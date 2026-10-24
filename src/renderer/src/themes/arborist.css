@@ -65,9 +65,18 @@
   --md-heading: #d9b47e;
   --md-emphasis: #e8e3cf;
   --md-link: #9cc27a;
+  --md-internal-link: #d9b47e;
   --md-mark: rgba(201, 166, 118, 0.6);
   --md-code: #c7a27a;
   --md-quote: rgba(218, 224, 198, 0.7);
+  /* Task checkboxes: a little wooden box that fills with moss when done. */
+  --task-border: #8f6640;
+  --task-border-hover: #c9a676;
+  --task-border-width: 1.6px;
+  --task-radius: 3px;
+  --task-background: rgba(74, 52, 30, 0.35);
+  --task-checked-background: #9cc27a;
+  --task-check: #132011;
 
   --scrollbar-thumb: rgba(156, 194, 122, 0.2);
   --scrollbar-thumb-hover: rgba(156, 194, 122, 0.38);

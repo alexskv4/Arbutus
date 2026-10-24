@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+// The board's camera isn't saved; JSON Canvas has no place for it.
+import { zoomAround, type Camera } from '../camera'
 import { folderOf, gardenUrl, seedName } from '../files'
 import { useAutosave } from '../useAutosave'
 
@@ -22,14 +24,6 @@ interface CanvasFile {
   nodes?: CanvasNode[]
   edges?: unknown[]
   [field: string]: unknown
-}
-
-// How the board is being looked at: board point (0, 0) is drawn at (x, y) in the
-// viewport, and everything is scaled by zoom. Not saved; JSON Canvas has no place for it.
-interface Camera {
-  x: number
-  y: number
-  zoom: number
 }
 
 interface Point {
@@ -117,13 +111,6 @@ function fitCamera(nodes: CanvasNode[], width: number, height: number): Camera {
     y: (height - box.height * zoom) / 2 - box.y * zoom,
     zoom
   }
-}
-
-// Zooms to `zoom`, keeping the board point under viewport point (px, py) where it is.
-function zoomAround(camera: Camera, zoom: number, px: number, py: number): Camera {
-  const next = clampZoom(zoom)
-  const scale = next / camera.zoom
-  return { x: px - (px - camera.x) * scale, y: py - (py - camera.y) * scale, zoom: next }
 }
 
 interface BoardEditorProps {
@@ -230,7 +217,7 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
   const zoomBy = (factor: number): void => {
     const rect = viewport.current!.getBoundingClientRect()
     setCamera((current) =>
-      zoomAround(current, current.zoom * factor, rect.width / 2, rect.height / 2)
+      zoomAround(current, clampZoom(current.zoom * factor), rect.width / 2, rect.height / 2)
     )
   }
 
@@ -251,7 +238,7 @@ function Board({ path, file }: { path: string; file: CanvasFile }): React.JSX.El
         event.ctrlKey
           ? zoomAround(
               current,
-              current.zoom * Math.exp(-event.deltaY * 0.002),
+              clampZoom(current.zoom * Math.exp(-event.deltaY * 0.002)),
               event.clientX - rect.left,
               event.clientY - rect.top
             )

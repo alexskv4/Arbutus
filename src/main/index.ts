@@ -24,8 +24,10 @@ function createWindow(): void {
     mainWindow.show()
   })
 
+  // New windows (like a link opened from a note) go to the default browser instead,
+  // but only for web and mail links: never file:// or other apps' URL schemes.
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (/^(https?:|mailto:)/i.test(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
   })
 

@@ -11,6 +11,9 @@ interface NavBarProps {
   // Only offered in the garden view, where you can watch it grow.
   onPlant?: (kind: TreeNode['kind'], name: string) => Promise<() => void>
   onOpenSettings: () => void
+  // Back and Forward through where you've been; missing when there's nowhere to go.
+  onBack?: () => void
+  onForward?: () => void
 }
 
 function NavBar({
@@ -19,7 +22,9 @@ function NavBar({
   sidebarOpen,
   onToggleSidebar,
   onPlant,
-  onOpenSettings
+  onOpenSettings,
+  onBack,
+  onForward
 }: NavBarProps): React.JSX.Element {
   const parts = path ? path.split('/') : []
   const parent = parts.slice(0, -1).join('/')
@@ -34,7 +39,18 @@ function NavBar({
       >
         ☰
       </button>
-      <button className="nav-button" onClick={() => onNavigate('')} title="Back to garden">
+      <button className="nav-button" onClick={onBack} disabled={!onBack} title="Back (Alt+←)">
+        ‹
+      </button>
+      <button
+        className="nav-button"
+        onClick={onForward}
+        disabled={!onForward}
+        title="Forward (Alt+→)"
+      >
+        ›
+      </button>
+      <button className="nav-button" onClick={() => onNavigate('')} title="Whole garden">
         ⌂
       </button>
       <button

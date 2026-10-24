@@ -39,6 +39,8 @@ export function retile(update: () => void): void {
     flushSync(update)
     nameAll(true)
   })
+  // Skipped (say, the window is hidden): the update still happens, just without animating.
+  transition.ready.catch(() => {})
   transition.finished.finally(() => {
     nameAll(false)
     document.documentElement.classList.remove('retiling')

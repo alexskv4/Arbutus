@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { TreeNode } from '../../../shared/types'
+import { IDENTITY, zoomAround, type Camera } from '../camera'
+import { handOff, takeHandoff } from '../zoom'
 import { seedName } from '../files'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
@@ -79,22 +81,83 @@ function packBeds(garden: HTMLElement): void {
 
 interface GardenViewProps {
   nodes: TreeNode[]
+  // The plot being shown. '' is the whole garden.
+  path: string
   onOpen: (path: string) => void
   onOpenPlot: (path: string) => void
+  // The free camera zoomed far into a plot, or far back out of this one.
+  onDive: (path: string) => void
+  onClimb: () => void
 }
 
-// The home screen: every folder is a plot, every note a seed inside it.
-function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element {
+// Zooming in until a plot covers this much of the screen's width or height dives into it.
+const DIVE_AT = 0.9
+// Zooming out to this fraction of the view's starting zoom climbs to the parent.
+const CLIMB_AT = 0.6
+
+// How far the free camera can zoom, relative to the fitted garden.
+const CAMERA_MIN_ZOOM = 0.3
+const CAMERA_MAX_ZOOM = 8
+const clampCamera = (zoom: number): number =>
+  Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, zoom))
+// A press that moves further than this is a pan, not a click.
+const DRAG_THRESHOLD = 4
+
+interface Point {
+  x: number
+  y: number
+}
+
+// The home screen: every folder is a plot, every note a seed inside it. The garden
+// is fitted to the screen, and a free camera (pan and zoom) sits on top of that.
+function GardenView({
+  nodes,
+  path,
+  onOpen,
+  onOpenPlot,
+  onDive,
+  onClimb
+}: GardenViewProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  // Carries the camera's transform, between the viewport and the fitted garden.
+  const lens = useRef<HTMLDivElement>(null)
+  const [camera, setCamera] = useState<Camera>(IDENTITY)
   // The seed whose name is showing, and the point just above it.
   const [label, setLabel] = useState<{ name: string; x: number; y: number } | null>(null)
+  // Set once a press has moved far enough to be a pan, so its click is swallowed.
+  const dragged = useRef(false)
+  // Fingers on the garden, in viewport pixels, and the pinch they started (if two).
+  const touches = useRef(new Map<number, Point>())
+  const pinch = useRef<{ distance: number; mid: Point; camera: Camera } | null>(null)
+  const cancelPan = useRef<(() => void) | null>(null)
+  // Where the zoom is aimed (the cursor, or the middle of a pinch), in viewport
+  // pixels; null means the middle of the view.
+  const focus = useRef<Point | null>(null)
+  // The zoom this view started at. Diving needs more than this, climbing much less,
+  // so arriving in a view never sets off another dive or climb straight away.
+  const baseline = useRef(1)
+  // A dive or climb is under way: don't start another.
+  const navigating = useRef(false)
+  // The camera a new view has just been given. Until it has actually been applied,
+  // the camera still holds the previous view's zoom, which would look like a dive.
+  const settling = useRef<Camera | null>(null)
 
   // Scale the garden to fill the area: a few plots get big, a crowded garden shrinks
-  // to fit. CSS zoom re-lays it out, so it stays crisp.
+  // to fit. CSS zoom re-lays it out, so it stays crisp. Done without the camera's
+  // transform, which would otherwise throw the measurements off.
   useLayoutEffect(() => {
     const garden = ref.current
-    const area = garden?.parentElement
-    if (!garden || !area) return
+    const area = viewport.current
+    const layer = lens.current
+    if (!garden || !area || !layer) return
+
+    const unmoved = (measure: () => void): void => {
+      const transform = layer.style.transform
+      layer.style.transform = 'none'
+      measure()
+      layer.style.transform = transform
+    }
 
     const fitsAt = (zoom: number): boolean => {
       garden.style.setProperty('zoom', String(zoom))
@@ -115,15 +178,34 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
     }
 
     // Pack at normal size so measurements are in plain CSS pixels, then scale to fit.
-    garden.style.setProperty('zoom', '1')
-    packBeds(garden)
-    fit()
-    // Re-fit on the next frame: fitting can add or remove a scrollbar, which resizes
-    // the area again, and doing that inside the observer callback makes it complain.
+    // A new view starts unmoved, unless the camera dived or climbed here: then it
+    // starts lined up with what was on screen.
+    let start = IDENTITY
+    unmoved(() => {
+      garden.style.setProperty('zoom', '1')
+      packBeds(garden)
+      fit()
+      const handoff = takeHandoff()
+      const target = handoff && area.querySelector(handoff.selector)?.getBoundingClientRect()
+      if (handoff && target) {
+        const view = area.getBoundingClientRect()
+        const zoom = handoff.rect.width / target.width
+        start = {
+          zoom,
+          x: handoff.rect.left - view.left - zoom * (target.left - view.left),
+          y: handoff.rect.top - view.top - zoom * (target.top - view.top)
+        }
+      }
+    })
+    settling.current = start
+    setCamera(start)
+    baseline.current = start.zoom
+    focus.current = null
+    // Re-fit on the next frame: doing it inside the observer callback makes it complain.
     let frame = 0
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(fit)
+      frame = requestAnimationFrame(() => unmoved(fit))
     })
     observer.observe(area)
     return () => {
@@ -132,9 +214,161 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
     }
   }, [nodes])
 
-  if (nodes.length === 0) {
-    return <p className="hint">Nothing planted here yet.</p>
+  // Scroll pans; Ctrl + scroll (or a trackpad pinch) zooms towards the pointer.
+  // Attached by hand because React's wheel listener can't preventDefault.
+  useEffect(() => {
+    const element = viewport.current!
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault()
+      setLabel(null)
+      const rect = element.getBoundingClientRect()
+      focus.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      setCamera((current) =>
+        event.ctrlKey
+          ? zoomAround(
+              current,
+              clampCamera(current.zoom * Math.exp(-event.deltaY * 0.002)),
+              event.clientX - rect.left,
+              event.clientY - rect.top
+            )
+          : { ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }
+      )
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // Drag anywhere to pan. A press that doesn't move is still a click on a seed or plot.
+  const startPan = (event: React.PointerEvent): void => {
+    if ((event.button !== 0 && event.button !== 1) || touches.current.size > 1) return
+    dragged.current = false
+    const start = camera
+    const { clientX: x0, clientY: y0, pointerId } = event
+    const move = (pointer: PointerEvent): void => {
+      if (pointer.pointerId !== pointerId) return
+      const dx = pointer.clientX - x0
+      const dy = pointer.clientY - y0
+      if (!dragged.current && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+      dragged.current = true
+      setLabel(null)
+      setCamera({ ...start, x: start.x + dx, y: start.y + dy })
+    }
+    const end = (pointer?: PointerEvent): void => {
+      if (pointer && pointer.pointerId !== pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      cancelPan.current = null
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    cancelPan.current = () => end()
   }
+
+  // Two fingers pinch to zoom and drag to pan.
+  const pinchOf = (): { distance: number; mid: Point } => {
+    const [a, b] = [...touches.current.values()]
+    return {
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    }
+  }
+
+  const trackTouch = (event: React.PointerEvent): void => {
+    if (event.pointerType !== 'touch') return
+    const rect = viewport.current!.getBoundingClientRect()
+    touches.current.set(event.pointerId, {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top
+    })
+    if (touches.current.size === 2) {
+      cancelPan.current?.()
+      dragged.current = true
+      pinch.current = { ...pinchOf(), camera }
+    }
+  }
+
+  useEffect(() => {
+    const move = (event: PointerEvent): void => {
+      if (!touches.current.has(event.pointerId)) return
+      const rect = viewport.current!.getBoundingClientRect()
+      touches.current.set(event.pointerId, {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+      })
+      const start = pinch.current
+      if (!start || touches.current.size < 2) return
+      const now = pinchOf()
+      focus.current = now.mid
+      const zoom = clampCamera((start.camera.zoom * now.distance) / start.distance)
+      const scale = zoom / start.camera.zoom
+      setCamera({
+        zoom,
+        x: now.mid.x - (start.mid.x - start.camera.x) * scale,
+        y: now.mid.y - (start.mid.y - start.camera.y) * scale
+      })
+    }
+    const lift = (event: PointerEvent): void => {
+      touches.current.delete(event.pointerId)
+      if (touches.current.size < 2) pinch.current = null
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', lift)
+    window.addEventListener('pointercancel', lift)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', lift)
+      window.removeEventListener('pointercancel', lift)
+    }
+  }, [])
+
+  // After every camera move: zoomed far enough into a plot, dive into it; zoomed far
+  // enough out of this one, climb to its parent. Either way, hand the next view where
+  // the shared content is on screen, so it can line itself up and nothing jumps.
+  useEffect(() => {
+    const area = viewport.current
+    if (settling.current) {
+      // Ignore everything until the new view's own camera is in place.
+      if (camera !== settling.current) return
+      settling.current = null
+      navigating.current = false
+      return
+    }
+    if (navigating.current || !area) return
+    const view = area.getBoundingClientRect()
+    const point = focus.current ?? { x: view.width / 2, y: view.height / 2 }
+
+    if (camera.zoom > baseline.current) {
+      for (const plot of area.querySelectorAll<HTMLElement>('.garden > .bed > .plot')) {
+        const box = plot.getBoundingClientRect()
+        const x = view.left + point.x
+        const y = view.top + point.y
+        const aimedAt = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+        const bigEnough = box.width >= DIVE_AT * view.width || box.height >= DIVE_AT * view.height
+        if (!aimedAt || !bigEnough || !plot.dataset.path) continue
+        navigating.current = true
+        // In the plot's own view, its contents are the garden's first row onwards.
+        const contents = plot.querySelector(':scope > .bed > *')?.getBoundingClientRect()
+        handOff(contents ? { selector: '.garden > .bed > *', rect: contents } : null)
+        onDive(plot.dataset.path)
+        return
+      }
+    } else if (path !== '' && camera.zoom < baseline.current * CLIMB_AT) {
+      navigating.current = true
+      // In the parent's view, this view's contents are inside this plot.
+      const contents = area.querySelector('.garden > .bed > *')?.getBoundingClientRect()
+      handOff(
+        contents
+          ? { selector: `.plot[data-path="${CSS.escape(path)}"] > .bed > *`, rect: contents }
+          : null
+      )
+      onClimb()
+    }
+  }, [camera, path, onDive, onClimb])
+
+  // The Fit control shows whenever the view isn't the plain fitted garden.
+  const moved = Math.abs(camera.zoom - 1) > 0.01 || Math.abs(camera.x) > 1 || Math.abs(camera.y) > 1
 
   // One handler for every seed: show its name on hover or keyboard focus.
   const showLabel = (event: React.SyntheticEvent): void => {
@@ -152,14 +386,55 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
   return (
     <>
       <div
-        className="garden"
-        ref={ref}
-        onPointerOver={showLabel}
-        onPointerOut={hideLabel}
-        onFocus={showLabel}
-        onBlur={hideLabel}
+        ref={viewport}
+        className="garden-view"
+        onPointerDownCapture={trackTouch}
+        onPointerDown={startPan}
+        onClickCapture={(event) => {
+          // The click that ends a pan shouldn't open whatever it ended on.
+          if (!dragged.current) return
+          event.stopPropagation()
+          event.preventDefault()
+          dragged.current = false
+        }}
       >
-        <Bed nodes={nodes} onOpen={onOpen} onOpenPlot={onOpenPlot} />
+        <div
+          ref={lens}
+          className="garden-lens"
+          style={{
+            transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`
+          }}
+        >
+          {nodes.length === 0 ? (
+            <p className="hint">Nothing planted here yet.</p>
+          ) : (
+            <div
+              className="garden"
+              ref={ref}
+              onPointerOver={showLabel}
+              onPointerOut={hideLabel}
+              onFocus={showLabel}
+              onBlur={hideLabel}
+            >
+              <Bed nodes={nodes} onOpen={onOpen} onOpenPlot={onOpenPlot} />
+            </div>
+          )}
+        </div>
+        {moved && (
+          <div
+            className="board-toolbar garden-toolbar"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <span className="board-zoom">{Math.round(camera.zoom * 100)}%</span>
+            <button
+              className="nav-button wide"
+              onClick={() => setCamera(IDENTITY)}
+              title="Fit the garden to the screen"
+            >
+              Fit
+            </button>
+          </div>
+        )}
       </div>
       {/* Outside the zoomed garden, so it's the same readable size at any zoom. */}
       {label && (
@@ -171,9 +446,15 @@ function GardenView({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.E
   )
 }
 
+interface BedProps {
+  nodes: TreeNode[]
+  onOpen: (path: string) => void
+  onOpenPlot: (path: string) => void
+}
+
 // What grows in one folder: its seeds as one group, then its sub-plots.
 // packBeds sets its width.
-function Bed({ nodes, onOpen, onOpenPlot }: GardenViewProps): React.JSX.Element {
+function Bed({ nodes, onOpen, onOpenPlot }: BedProps): React.JSX.Element {
   const folders = nodes.filter((node) => node.kind === 'folder')
   const notes = nodes.filter((node) => node.kind !== 'folder')
 

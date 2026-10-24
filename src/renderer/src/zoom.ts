@@ -1,5 +1,39 @@
 import { flushSync } from 'react-dom'
 
+// When the free camera dives into a plot (or climbs back out), the next view starts
+// with its camera set so that `selector`, measured in the new view, lands exactly on
+// `rect`, where the same content was on screen a moment ago.
+export interface Handoff {
+  selector: string
+  rect: DOMRect
+}
+
+let pendingHandoff: Handoff | null = null
+
+export function handOff(handoff: Handoff | null): void {
+  pendingHandoff = handoff
+}
+
+export function takeHandoff(): Handoff | null {
+  const handoff = pendingHandoff
+  pendingHandoff = null
+  return handoff
+}
+
+// Swaps one view for another with a quick cross-fade. Used with a handoff, the two
+// views are lined up, so only what they don't share (the neighbours) fades.
+export function crossfade(update: () => void): void {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update()
+    return
+  }
+  document.documentElement.classList.add('crossfading')
+  const transition = document.startViewTransition(() => flushSync(update))
+  // A transition can be skipped (say, the window is hidden); the update still happens.
+  transition.ready.catch(() => {})
+  transition.finished.finally(() => document.documentElement.classList.remove('crossfading'))
+}
+
 const NAME = 'garden-zoom'
 
 // A camera move over the outer view: scale around the garden area's top-left
@@ -145,5 +179,7 @@ export function zoomBetween(from: string, to: string, update: () => void): void 
       ])
     }
   })
+  // Skipped (say, the window is hidden): the update still happens, just without animating.
+  transition.ready.catch(() => {})
   transition.finished.finally(() => area.style.removeProperty('view-transition-name'))
 }

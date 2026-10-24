@@ -77,9 +77,22 @@
   --editor-caret: var(--ev-c-text-1);
   --editor-selection: rgba(255, 255, 255, 0.14);
   --editor-active-line: transparent;
+  --editor-task-done: var(--ev-c-text-3);
+  --editor-snippet-field: var(--ev-c-text-3);
+  /* Task list checkboxes (editor/tasks.ts). */
+  --task-border: var(--ev-c-text-3);
+  --task-border-hover: var(--ev-c-text-2);
+  --task-border-width: 1.5px;
+  --task-radius: 4px;
+  --task-background: transparent;
+  --task-checked-background: var(--accent);
+  --task-check: var(--accent-text);
   --md-heading: var(--ev-c-text-1);
   --md-emphasis: var(--ev-c-text-1);
   --md-link: #8ab4f8;
+  /* Links to other trees and plots in the garden, and ones that lead nowhere. */
+  --md-internal-link: var(--md-link);
+  --md-broken-link: var(--error-text);
   --md-mark: var(--ev-c-text-3);
   --md-code: #d7ba7d;
   --md-quote: var(--ev-c-text-2);
@@ -113,6 +126,7 @@
 
   --hover-duration: 150ms;
   --zoom-duration: 500ms;
+  --crossfade-duration: 250ms;
   --zoom-easing: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
@@ -334,6 +348,30 @@ button.crumb:hover {
 
 .note-image.broken {
   display: none;
+}
+
+/* The garden's viewport: the fitted garden, under a free pan-and-zoom camera. */
+.garden-view {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.garden-lens {
+  transform-origin: 0 0;
+}
+
+/* Diving into or climbing out of a plot with the camera: a quick cross-fade, kept
+   short so it barely interrupts the zoom. */
+html.crossfading::view-transition-old(root),
+html.crossfading::view-transition-new(root) {
+  animation-duration: var(--crossfade-duration);
+}
+
+.garden-toolbar {
+  font-size: var(--nav-font-size);
 }
 
 .garden {

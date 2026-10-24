@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '../../shared/types'
 import BoardEditor from './components/BoardEditor'
 import FileTree from './components/FileTree'
@@ -9,7 +9,17 @@ import Settings from './components/Settings'
 import { isBoard } from './files'
 import { applyTheme, savedTheme } from './themes'
 import { retile } from './retile'
-import { zoomBetween } from './zoom'
+import { crossfade, zoomBetween } from './zoom'
+
+// A place you can be: a plot shown in the garden view, or a seed (tree or board) open.
+interface Place {
+  kind: 'plot' | 'seed'
+  path: string
+}
+
+const START = { places: [{ kind: 'plot', path: '' } as Place], at: 0 }
+// How many places Back can go through.
+const HISTORY_LIMIT = 100
 
 // Whether the sidebar is open is a viewing preference, not garden data,
 // so it lives in the app's own storage.
@@ -45,6 +55,64 @@ function App(): React.JSX.Element {
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [theme, setTheme] = useState(savedTheme)
+  // Where you've been, for Back and Forward; `at` is where you are now.
+  const [history, setHistory] = useState<{ places: Place[]; at: number }>(START)
+
+  // Notes a new place you've gone to. Going somewhere new after going back drops
+  // the places you could have gone forward to, as in a browser.
+  const record = (place: Place): void =>
+    setHistory((current) => {
+      const here = current.places[current.at]
+      if (here?.kind === place.kind && here.path === place.path) return current
+      const places = [...current.places.slice(0, current.at + 1), place].slice(-HISTORY_LIMIT)
+      return { places, at: places.length - 1 }
+    })
+
+  // Back (-1) or Forward (1): shows that place without noting it as a new one.
+  const travel = (step: -1 | 1): void => {
+    const at = history.at + step
+    const place = history.places[at]
+    if (!place) return
+    setHistory({ ...history, at })
+    if (place.kind === 'plot') {
+      setNote(null)
+      setFolder(place.path)
+    } else {
+      window.api
+        .readFile(place.path)
+        .then((content) => setNote({ path: place.path, content }))
+        .catch(() => {
+          // It's been moved or deleted since; stay where you are.
+        })
+    }
+  }
+
+  // The keyboard and mouse listeners below are set up once; they reach the latest
+  // travel through this.
+  const travelRef = useRef(travel)
+  useEffect(() => {
+    travelRef.current = travel
+  })
+
+  // Alt+Left / Alt+Right, and the mouse's own back and forward buttons.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+      event.preventDefault()
+      travelRef.current(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    const onMouseUp = (event: MouseEvent): void => {
+      if (event.button !== 3 && event.button !== 4) return
+      event.preventDefault()
+      travelRef.current(event.button === 3 ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('mouseup', onMouseUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [])
 
   const toggleSidebar = (): void => setSidebarOpen((open) => !open)
 
@@ -78,9 +146,11 @@ function App(): React.JSX.Element {
     setTree(await window.api.listTree())
     setNote(null)
     setFolder('')
+    setHistory(START)
   }
 
   const goToFolder = (path: string): void => {
+    record({ kind: 'plot', path })
     if (note) {
       setNote(null)
       setFolder(path)
@@ -108,9 +178,16 @@ function App(): React.JSX.Element {
     return () => retile(() => setTree(next))
   }
 
+  // Follows a link to something in the garden: a tree or board opens, a plot is shown.
+  const openPath = (path: string): void => {
+    if (path.toLowerCase().endsWith('.md') || isBoard(path)) selectNote(path).catch(console.error)
+    else goToFolder(path)
+  }
+
   const selectNote = async (path: string): Promise<void> => {
     const content = await window.api.readFile(path)
     setNote({ path, content })
+    record({ kind: 'seed', path })
   }
 
   if (!root) {
@@ -145,17 +222,34 @@ function App(): React.JSX.Element {
           onToggleSidebar={toggleSidebar}
           onPlant={note ? undefined : plant}
           onOpenSettings={() => setSettingsOpen(true)}
+          onBack={history.at > 0 ? () => travel(-1) : undefined}
+          onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}
         />
         <div className="content-body">
           {note && isBoard(note.path) ? (
             <BoardEditor key={note.path} path={note.path} initialContent={note.content} />
           ) : note ? (
-            <NoteEditor key={note.path} path={note.path} initialContent={note.content} />
+            <NoteEditor
+              key={note.path}
+              path={note.path}
+              initialContent={note.content}
+              garden={{ tree, open: openPath }}
+            />
           ) : (
             <GardenView
               nodes={findFolder(tree, folder) ?? tree}
+              path={folder}
               onOpen={selectNote}
               onOpenPlot={goToFolder}
+              onDive={(plot) => {
+                record({ kind: 'plot', path: plot })
+                crossfade(() => setFolder(plot))
+              }}
+              onClimb={() => {
+                const parent = folder.split('/').slice(0, -1).join('/')
+                record({ kind: 'plot', path: parent })
+                crossfade(() => setFolder(parent))
+              }}
             />
           )}
         </div>

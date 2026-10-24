@@ -77,26 +77,33 @@ function imagePreviews(notePath: string): Extension {
   })
 }
 
-// Pasting or dropping image files saves them next to the note and links them in.
-function imageInput(notePath: string): Extension {
+// Saves image files next to the note and links each one in at `at`, on its own line.
+export async function insertImages(
+  view: EditorView,
+  notePath: string,
+  files: File[],
+  at: number
+): Promise<void> {
   const folder = folderOf(notePath)
   const noteName = seedName(notePath.split('/').pop()!)
-
-  const insert = async (view: EditorView, files: File[], at: number): Promise<void> => {
-    const links: string[] = []
-    for (const file of files) {
-      // Pasted screenshots all arrive as "image.png"; name those after the note.
-      const name = file.name && file.name !== 'image.png' ? file.name : `${noteName}.png`
-      const path = await window.api.attach(folder, name, new Uint8Array(await file.arrayBuffer()))
-      const fileName = path.split('/').pop()!
-      links.push(`![${fileName.replace(/\.[^.]+$/, '')}](${fileName})`)
-    }
-    // Each image on its own line.
-    const line = view.state.doc.lineAt(at)
-    const before = at > line.from ? '\n' : ''
-    const text = before + links.join('\n') + '\n'
-    view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length } })
+  const links: string[] = []
+  for (const file of files) {
+    // Pasted screenshots all arrive as "image.png"; name those after the note.
+    const name = file.name && file.name !== 'image.png' ? file.name : `${noteName}.png`
+    const path = await window.api.attach(folder, name, new Uint8Array(await file.arrayBuffer()))
+    const fileName = path.split('/').pop()!
+    links.push(`![${fileName.replace(/\.[^.]+$/, '')}](${fileName})`)
   }
+  const line = view.state.doc.lineAt(at)
+  const before = at > line.from ? '\n' : ''
+  const text = before + links.join('\n') + '\n'
+  view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length } })
+}
+
+// Pasting or dropping image files saves them next to the note and links them in.
+function imageInput(notePath: string): Extension {
+  const insert = (view: EditorView, files: File[], at: number): Promise<void> =>
+    insertImages(view, notePath, files, at)
 
   const images = (list: FileList | undefined | null): File[] =>
     [...(list ?? [])].filter((file) => file.type.startsWith('image/'))
