@@ -4,11 +4,14 @@ import { THEMES } from '../themes'
 interface SettingsProps {
   theme: string
   onTheme: (id: string) => void
+  // Stone paths and gates in the garden view.
+  paths: boolean
+  onPaths: (on: boolean) => void
   onClose: () => void
 }
 
 // The settings window. One tab for now: Themes.
-function Settings({ theme, onTheme, onClose }: SettingsProps): React.JSX.Element {
+function Settings({ theme, onTheme, paths, onPaths, onClose }: SettingsProps): React.JSX.Element {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
@@ -49,6 +52,22 @@ function Settings({ theme, onTheme, onClose }: SettingsProps): React.JSX.Element
               </button>
             ))}
           </div>
+
+          <label className="settings-switch-row">
+            <span>
+              <span className="settings-switch-name">Stone paths and gates</span>
+              <span className="settings-switch-description">
+                Stepping-stone paths between plots, and a gate on each, in themes that draw them
+                (Arborist).
+              </span>
+            </span>
+            <button
+              className="settings-switch"
+              role="switch"
+              aria-checked={paths}
+              onClick={() => onPaths(!paths)}
+            />
+          </label>
         </section>
       </div>
     </div>

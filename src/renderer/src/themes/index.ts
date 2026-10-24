@@ -32,6 +32,19 @@ export function applyTheme(id: string): void {
   requestAnimationFrame(colourWindowButtons)
 }
 
+// Whether the garden view draws stone paths and plot gates (in themes that have
+// them). Also a viewing preference; on unless turned off.
+const PATHS_KEY = 'paths'
+
+export function savedPaths(): boolean {
+  return localStorage.getItem(PATHS_KEY) !== 'off'
+}
+
+export function applyPaths(on: boolean): void {
+  document.documentElement.dataset.paths = on ? 'on' : 'off'
+  localStorage.setItem(PATHS_KEY, on ? 'on' : 'off')
+}
+
 // The window's own buttons sit on the top bar, so they take its colours: the
 // page's background behind them, and the nav bar's text for their symbols.
 function colourWindowButtons(): void {

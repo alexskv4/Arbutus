@@ -5,6 +5,7 @@ import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName } from '../files'
 import { GREENHOUSE } from '../greenhouse/habits'
+import { drawPaths, pathSegments, type DrawnPaths } from '../paths'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
 // down for a crowded one. Past MIN_ZOOM it scrolls instead.
@@ -73,7 +74,7 @@ function packBeds(garden: HTMLElement): void {
   // Innermost first, so each plot already has its final size when its parent is packed.
   for (const bed of beds.reverse()) {
     const gap = parseFloat(getComputedStyle(bed).columnGap) || 0
-    const items = [...bed.children].map((child) => child.getBoundingClientRect())
+    const items = bedItems(bed).map((child) => child.getBoundingClientRect())
     if (items.length === 0) continue
     // Half a gap of slack soaks up border rounding at other zooms, but is too
     // small to let another item onto a row.
@@ -81,8 +82,50 @@ function packBeds(garden: HTMLElement): void {
   }
 }
 
+// What grows in a bed: its seeds and plots, not the paths drawn behind them.
+const bedItems = (bed: HTMLElement): HTMLElement[] =>
+  [...bed.children].filter((child): child is HTMLElement => !child.classList.contains('bed-paths'))
+
+// The stone paths each bed needs (paths.ts), by the folder it shows, worked out
+// from where packBeds has just put everything. Must run at zoom 1, like packBeds.
+function layPaths(garden: HTMLElement): Map<string, DrawnPaths & { pad: Pad; size: Size }> {
+  const laid = new Map<string, DrawnPaths & { pad: Pad; size: Size }>()
+  for (const bed of garden.querySelectorAll<HTMLElement>('.bed')) {
+    const around = bed.parentElement ? getComputedStyle(bed.parentElement) : null
+    const pad = {
+      left: parseFloat(around?.paddingLeft ?? '') || 0,
+      right: parseFloat(around?.paddingRight ?? '') || 0,
+      bottom: parseFloat(around?.paddingBottom ?? '') || 0
+    }
+    const size = { width: bed.offsetWidth, height: bed.offsetHeight }
+    const segments = pathSegments({
+      ...size,
+      gap: parseFloat(getComputedStyle(bed).columnGap) || 0,
+      pad,
+      items: bedItems(bed).map((item) => ({
+        x: item.offsetLeft,
+        y: item.offsetTop,
+        width: item.offsetWidth,
+        height: item.offsetHeight,
+        plot: item.classList.contains('plot')
+      }))
+    })
+    const folder = bed.dataset.bed ?? ''
+    if (segments.length > 0) laid.set(folder, { ...drawPaths(segments, folder), pad, size })
+  }
+  return laid
+}
+
+interface Pad {
+  left: number
+  right: number
+  bottom: number
+}
+
 interface GardenViewProps {
   nodes: TreeNode[]
+  // The theme, which sets plot padding and fences: the garden is laid out again for it.
+  theme: string
   // The plot being shown. '' is the whole garden.
   path: string
   onOpen: (path: string) => void
@@ -170,6 +213,7 @@ interface Point {
 // is fitted to the screen, and a free camera (pan and zoom) sits on top of that.
 function GardenView({
   nodes,
+  theme,
   path,
   onOpen,
   onOpenPlot,
@@ -196,6 +240,8 @@ function GardenView({
   // Carries the camera's transform, between the viewport and the fitted garden.
   const lens = useRef<HTMLDivElement>(null)
   const [camera, setCamera] = useState<Camera>(IDENTITY)
+  // The stone paths between plots, by the folder each bed shows (layPaths).
+  const [paths, setPaths] = useState<ReturnType<typeof layPaths>>(new Map())
   // The seed whose name is showing, and the point just above it.
   const [label, setLabel] = useState<{ name: string; x: number; y: number } | null>(null)
   // Set once a press has moved far enough to be a pan, so its click is swallowed.
@@ -257,6 +303,7 @@ function GardenView({
     unmoved(() => {
       garden.style.setProperty('zoom', '1')
       packBeds(garden)
+      setPaths(layPaths(garden))
       fit()
       const handoff = takeHandoff()
       const target = handoff && area.querySelector(handoff.selector)?.getBoundingClientRect()
@@ -285,7 +332,7 @@ function GardenView({
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [nodes])
+  }, [nodes, theme])
 
   // Scroll pans; Ctrl + scroll (or a trackpad pinch) zooms towards the pointer.
   // Attached by hand because React's wheel listener can't preventDefault.
@@ -612,7 +659,9 @@ function GardenView({
               onBlur={hideLabel}
             >
               <Bed
+                folder={path}
                 nodes={nodes}
+                paths={paths}
                 onOpen={onOpen}
                 onOpenPlot={onOpenPlot}
                 renaming={renaming?.kind === 'plot' ? renaming.path : null}
@@ -793,7 +842,11 @@ function ConfirmTrash({ confirming, onCancel, onConfirm }: ConfirmTrashProps): R
 }
 
 interface BedProps {
+  // The folder whose contents these are.
+  folder: string
   nodes: TreeNode[]
+  // The stone paths between plots (layPaths), by folder.
+  paths: ReturnType<typeof layPaths>
   onOpen: (path: string) => void
   onOpenPlot: (path: string) => void
   // The plot whose name is being edited (from the right-click menu), if any.
@@ -804,12 +857,13 @@ interface BedProps {
 // What grows in one folder: its seeds as one group, then its sub-plots.
 // packBeds sets its width.
 function Bed(props: BedProps): React.JSX.Element {
-  const { nodes, onOpen, onOpenPlot, renaming, onFinishRename } = props
+  const { folder: here, nodes, paths, onOpen, onOpenPlot, renaming, onFinishRename } = props
   const folders = nodes.filter((node) => node.kind === 'folder')
   const notes = nodes.filter((node) => node.kind !== 'folder')
+  const drawn = paths.get(here)
 
   return (
-    <div className="bed">
+    <div className="bed" data-bed={here}>
       {notes.length > 0 && <Seeds notes={notes} onOpen={onOpen} />}
       {folders.map((folder) => (
         <section
@@ -846,10 +900,32 @@ function Bed(props: BedProps): React.JSX.Element {
               <span>{folder.name}</span>
             </span>
           )}
-          <Bed {...props} nodes={folder.children ?? []} />
+          <Bed {...props} folder={folder.path} nodes={folder.children ?? []} />
         </section>
       ))}
+      {drawn && <BedPaths drawn={drawn} />}
     </div>
+  )
+}
+
+// A bed's stone paths: behind its plots, reaching out into the room round it (the
+// plot's padding, or the garden's), and never in the way of a click.
+function BedPaths({ drawn }: { drawn: DrawnPaths & { pad: Pad; size: Size } }): React.JSX.Element {
+  const width = drawn.size.width + drawn.pad.left + drawn.pad.right
+  const height = drawn.size.height + drawn.pad.bottom
+  return (
+    <svg
+      className="bed-paths"
+      aria-hidden="true"
+      style={{ left: -drawn.pad.left, width, height }}
+      viewBox={`${-drawn.pad.left} 0 ${width} ${height}`}
+    >
+      {drawn.gravel.map((gravel) => (
+        <path key={gravel.width} className="path-gravel" d={gravel.d} strokeWidth={gravel.width} />
+      ))}
+      <path className="path-shadow" d={drawn.shadows} />
+      <path className="path-stone" d={drawn.stones} />
+    </svg>
   )
 }
 

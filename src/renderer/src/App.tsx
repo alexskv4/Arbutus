@@ -9,7 +9,7 @@ import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
 import Settings from './components/Settings'
 import { isBoard } from './files'
-import { applyTheme, savedTheme } from './themes'
+import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
 import { retile } from './retile'
 import { crossfade, zoomBetween, zoomSeed } from './zoom'
 
@@ -138,6 +138,12 @@ function App(): React.JSX.Element {
   const chooseTheme = (id: string): void => {
     applyTheme(id)
     setTheme(id)
+  }
+
+  const [paths, setPaths] = useState(savedPaths)
+  const choosePaths = (on: boolean): void => {
+    applyPaths(on)
+    setPaths(on)
   }
 
   useEffect(() => {
@@ -322,6 +328,7 @@ function App(): React.JSX.Element {
           ) : (
             <GardenView
               nodes={findFolder(tree, folder) ?? tree}
+              theme={theme}
               path={folder}
               onOpen={selectNote}
               onOpenPlot={goToFolder}
@@ -349,7 +356,13 @@ function App(): React.JSX.Element {
         </div>
       </main>
       {settingsOpen && (
-        <Settings theme={theme} onTheme={chooseTheme} onClose={() => setSettingsOpen(false)} />
+        <Settings
+          theme={theme}
+          onTheme={chooseTheme}
+          paths={paths}
+          onPaths={choosePaths}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
     </div>
   )
