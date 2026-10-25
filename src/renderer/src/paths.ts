@@ -197,6 +197,75 @@ function cobbleTile(): { stones: string; light: string } {
 
 export const COBBLES = cobbleTile()
 
+// Gravel: fine grains, lighter and darker than the gravel round them, scattered over
+// a tile that repeats seamlessly.
+export const GRAVEL_TILE = 24
+
+function gravelTile(): { light: string; dark: string } {
+  const random = randomFrom('gravel')
+  let light = ''
+  let dark = ''
+  for (let i = 0; i < 90; i++) {
+    const x = random() * GRAVEL_TILE
+    const y = random() * GRAVEL_TILE
+    const r = 0.35 + random() * 0.45
+    // A grain near an edge comes back on the other side too.
+    const grains = [-GRAVEL_TILE, 0, GRAVEL_TILE]
+      .flatMap((dx) => [-GRAVEL_TILE, 0, GRAVEL_TILE].map((dy) => [x + dx, y + dy]))
+      .filter(([gx, gy]) => gx > -r && gx < GRAVEL_TILE + r && gy > -r && gy < GRAVEL_TILE + r)
+      .map(
+        ([gx, gy]) =>
+          `M${fmt(gx - r)} ${fmt(gy)}a${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(r * 2)} 0a${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(-r * 2)} 0`
+      )
+      .join('')
+    if (i % 2) light += grains
+    else dark += grains
+  }
+  return { light, dark }
+}
+
+export const GRAVEL = gravelTile()
+
+// A stepping stone: a flat, slightly tilted oval.
+export interface Step {
+  x: number
+  y: number
+  rx: number
+  ry: number
+  angle: number
+}
+
+// Stepping stones for `segments`, a path `across` wide: one every stride along the
+// middle of each stretch, gravel showing between, each laid across the way you
+// walk and a little different in size, tilt and place (the same each time). Where
+// stretches meet, a stone that would crowd one already laid is left out.
+export function pathSteps(segments: Segment[], across: number): Step[] {
+  const stride = across * 1.6
+  const steps: Step[] = []
+  for (const { x1, y1, x2, y2 } of segments) {
+    const length = Math.hypot(x2 - x1, y2 - y1)
+    const count = Math.max(1, Math.round(length / stride))
+    const random = randomFrom(`${x1},${y1},${x2},${y2}`)
+    // Across the stretch: level on a path going down, upright on one going along.
+    const crossways = x1 === x2 ? 0 : 90
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0.5 : i / (count - 1)
+      const x = x1 + (x2 - x1) * t + (random() - 0.5) * across * 0.1
+      const y = y1 + (y2 - y1) * t + (random() - 0.5) * across * 0.1
+      if (steps.some((step) => Math.hypot(step.x - x, step.y - y) < stride * 0.7)) continue
+      const size = across * (0.34 + random() * 0.06)
+      steps.push({
+        x,
+        y,
+        rx: size,
+        ry: size * (0.66 + random() * 0.14),
+        angle: crossways + (random() - 0.5) * 30
+      })
+    }
+  }
+  return steps
+}
+
 // A strip of paving.
 export interface Strip {
   x: number

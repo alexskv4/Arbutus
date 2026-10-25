@@ -5,7 +5,18 @@ import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName } from '../files'
 import { GREENHOUSE } from '../greenhouse/habits'
-import { COBBLE_TILE, COBBLES, pathSegments, pathStrips, pathWidth, type Strip } from '../paths'
+import {
+  COBBLE_TILE,
+  COBBLES,
+  GRAVEL,
+  GRAVEL_TILE,
+  pathSegments,
+  pathSteps,
+  pathStrips,
+  pathWidth,
+  type Step,
+  type Strip
+} from '../paths'
 
 // How far the garden may be scaled to fit the screen: up for a sparse garden,
 // down for a crowded one. Past MIN_ZOOM it scrolls instead.
@@ -86,9 +97,11 @@ function packBeds(garden: HTMLElement): void {
 const bedItems = (bed: HTMLElement): HTMLElement[] =>
   [...bed.children].filter((child): child is HTMLElement => !child.classList.contains('bed-paths'))
 
-// A bed's paths: its paved strips, and the room round it they reach into.
+// A bed's paths: its paved strips, the stepping stones along them, and the room
+// round it they reach into.
 interface BedPathsLaid {
   strips: Strip[]
+  steps: Step[]
   pad: Pad
   size: Size
 }
@@ -126,7 +139,13 @@ function layPaths(garden: HTMLElement): Map<string, BedPathsLaid> {
       }))
     })
     if (segments.length > 0) {
-      laid.set(bed.dataset.bed ?? '', { strips: pathStrips(segments, pathWidth(gap)), pad, size })
+      const across = pathWidth(gap)
+      laid.set(bed.dataset.bed ?? '', {
+        strips: pathStrips(segments, across),
+        steps: pathSteps(segments, across),
+        pad,
+        size
+      })
     }
   }
   return laid
@@ -932,10 +951,11 @@ function Bed(props: BedProps): React.JSX.Element {
   )
 }
 
-// A bed's paths (paved as the theme says: --path-paving): behind its plots, reaching out into the room round it (the
-// plot's padding, or the garden's), and never in the way of a click. Every strip is
-// edged, then paved over: the edging is a little bigger, so it only shows round the
-// outside of the paving, never across the joins between strips.
+// A bed's paths (paved as the theme says: --path-paving): behind its plots,
+// reaching out into the room round it (the plot's padding, or the garden's), and
+// never in the way of a click. Every strip is edged, then paved over: the edging is
+// a little bigger, so it only shows round the outside of the paving, never across
+// the joins between strips. Stepping stones on top, if the theme lays them.
 function BedPaths({ drawn }: { drawn: BedPathsLaid }): React.JSX.Element {
   const width = drawn.size.width + drawn.pad.left + drawn.pad.right
   const height = drawn.size.height + drawn.pad.bottom
@@ -961,17 +981,46 @@ function BedPaths({ drawn }: { drawn: BedPathsLaid }): React.JSX.Element {
       {drawn.strips.map((strip, i) => (
         <rect key={i} className="path-cobbles" {...strip} rx={1.8} />
       ))}
+      <g className="path-steps">
+        {drawn.steps.map((step, i) => (
+          <g key={i} transform={`translate(${step.x.toFixed(2)} ${step.y.toFixed(2)})`}>
+            <ellipse
+              className="path-step"
+              rx={step.rx}
+              ry={step.ry}
+              transform={`rotate(${step.angle.toFixed(1)})`}
+            />
+            {/* Lit from above: a lighter top, a little higher than the stone. */}
+            <ellipse
+              className="path-step-light"
+              rx={step.rx * 0.78}
+              ry={step.ry * 0.62}
+              transform={`translate(0 ${(-step.ry * 0.2).toFixed(2)}) rotate(${step.angle.toFixed(1)})`}
+            />
+          </g>
+        ))}
+      </g>
     </svg>
   )
 }
 
-// The paving tile every path is filled with (paths.ts). Defined once for the whole
-// view; each bed's paths line up on it from their own top-left corner, which is
-// the same inside a plot and in that plot's own view.
+// The paving tiles a theme can fill paths with (paths.ts): cobbles and gravel.
+// Defined once for the whole view; each bed's paths line up on them from their own
+// top-left corner, which is the same inside a plot and in that plot's own view.
 function CobblePattern(): React.JSX.Element {
   return (
     <svg className="cobble-pattern" aria-hidden="true" width="0" height="0">
       <defs>
+        <pattern
+          id="garden-gravel"
+          patternUnits="userSpaceOnUse"
+          width={GRAVEL_TILE}
+          height={GRAVEL_TILE}
+        >
+          <rect className="gravel" width={GRAVEL_TILE} height={GRAVEL_TILE} />
+          <path className="gravel-light" d={GRAVEL.light} />
+          <path className="gravel-dark" d={GRAVEL.dark} />
+        </pattern>
         <pattern
           id="garden-cobbles"
           patternUnits="userSpaceOnUse"

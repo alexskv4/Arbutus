@@ -20,12 +20,10 @@ import {
   parseHabit,
   unwater,
   water,
-  PLANT_KINDS,
   withPlant,
   withSchedule,
   type Habit,
-  type HabitState,
-  type PlantKind
+  type HabitState
 } from '../greenhouse/habits'
 import {
   completeLine,
@@ -38,6 +36,7 @@ import {
   type TaskFields
 } from '../greenhouse/recurring'
 import { describeSchedule, type Schedule } from '../greenhouse/schedule'
+import { themePlants, type Plant } from '../plants'
 import HabitPlant from './HabitPlant'
 import SchedulePicker from './SchedulePicker'
 import TaskEditor from './TaskEditor'
@@ -179,6 +178,9 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
     .filter((path) => texts[path] !== undefined)
     .map((path) => parseHabit(path, texts[path]))
   const states = new Map(habits.map((habit) => [habit.path, habitState(habit, day)]))
+  // The theme's plants. Read each time, so changing theme (which redraws the app)
+  // changes them.
+  const plants = themePlants()
 
   // Saves a habit note's new text (after watering, or a new schedule).
   const save = (path: string, text: string): void => {
@@ -432,7 +434,7 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
                       onClick={() => toggle(habit, day)}
                     >
                       <HabitPlant
-                        kind={habit.plant}
+                        plant={plants[habit.plant]}
                         stage={state.stage}
                         thirst={state.thirst}
                         wateredToday={state.wateredToday}
@@ -520,7 +522,8 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
           on={day}
           onToggle={(on) => toggle(opened, on)}
           onSchedule={(schedule) => save(opened.path, withSchedule(texts[opened.path], schedule))}
-          onPlant={(kind) => save(opened.path, withPlant(texts[opened.path], kind))}
+          plants={plants}
+          onPlant={(slot) => save(opened.path, withPlant(texts[opened.path], slot))}
           onOpenNote={() => onOpen(opened.path)}
           onClose={() => setOpen(null)}
         />
@@ -671,23 +674,17 @@ interface HabitDetailsProps {
   on: Day
   onToggle: (day: Day) => void
   onSchedule: (schedule: Schedule) => void
-  onPlant: (kind: PlantKind) => void
+  // The theme's plants, to pick from.
+  plants: Plant[]
+  onPlant: (slot: number) => void
   onOpenNote: () => void
   onClose: () => void
-}
-
-const PLANT_NAMES: Record<PlantKind, string> = {
-  sprig: 'Sprig',
-  fern: 'Fern',
-  tulip: 'Tulip',
-  cactus: 'Cactus',
-  sunflower: 'Sunflower'
 }
 
 // A habit up close: how it's doing, its calendar (tap a day to fill it in or take
 // it back), and its schedule.
 function HabitDetails(props: HabitDetailsProps): React.JSX.Element {
-  const { habit, state, on, onToggle, onSchedule, onPlant, onOpenNote, onClose } = props
+  const { habit, state, on, onToggle, onSchedule, plants, onPlant, onOpenNote, onClose } = props
   const [schedule, setSchedule] = useState(habit.schedule)
   const changed = describeSchedule(schedule) !== describeSchedule(habit.schedule)
   const start = calendarStart(habit, on, CALENDAR_WEEKS)
@@ -718,7 +715,7 @@ function HabitDetails(props: HabitDetailsProps): React.JSX.Element {
       <div className="habit-details" role="dialog" aria-label={habit.name}>
         <header className="habit-details-header">
           <HabitPlant
-            kind={habit.plant}
+            plant={plants[habit.plant]}
             stage={state.stage}
             thirst={state.thirst}
             wateredToday={state.wateredToday}
@@ -802,17 +799,17 @@ function HabitDetails(props: HabitDetailsProps): React.JSX.Element {
 
         <h3>Plant</h3>
         <div className="plant-picker" role="radiogroup" aria-label="What it grows as">
-          {PLANT_KINDS.map((kind) => (
+          {plants.map((plant, slot) => (
             <button
-              key={kind}
+              key={plant.name}
               role="radio"
-              aria-checked={habit.plant === kind}
-              className={habit.plant === kind ? 'plant-choice selected' : 'plant-choice'}
-              onClick={() => onPlant(kind)}
+              aria-checked={habit.plant === slot}
+              className={habit.plant === slot ? 'plant-choice selected' : 'plant-choice'}
+              onClick={() => onPlant(slot)}
             >
               {/* Grown and healthy, so the kinds are easy to tell apart. */}
-              <HabitPlant kind={kind} stage={3} thirst={0} wateredToday={false} />
-              <span>{PLANT_NAMES[kind]}</span>
+              <HabitPlant plant={plant} stage={3} thirst={0} wateredToday={false} />
+              <span>{plant.name}</span>
             </button>
           ))}
         </div>

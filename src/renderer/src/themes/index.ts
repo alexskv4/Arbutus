@@ -1,6 +1,7 @@
 // The built-in themes. A theme is a CSS file of variable overrides scoped to
 // [data-theme='<id>'] (see arborist.css); the default theme is the base tokens.
 import './arborist.css'
+import './sakura.css'
 
 export interface Theme {
   id: string
@@ -14,6 +15,12 @@ export const THEMES: Theme[] = [
     id: 'arborist',
     name: 'Arborist',
     description: 'A forest garden: deep greens, woody browns, trees and fences.'
+  },
+  {
+    id: 'sakura',
+    name: 'Sakura',
+    description:
+      'A Japanese garden in blossom: soft pinks, plaster walls, torii and stepping stones.'
   }
 ]
 

@@ -12,16 +12,18 @@
 // The schedule is in the front matter, and each day it was done ("watered") is a
 // list item starting with the date. Anything else in the note is left alone, so
 // it can hold notes too, even after a date ("- 2026-10-22 felt stiff"). The front
-// matter can also say what kind of plant it grows as ("plant: fern").
+// matter can also say which plant it grows as ("plant: 1"): which of the theme's
+// plants, by its place (plants/index.ts).
 
 import { addDays, dayNumber, isDay, weekStart, weekday, type Day } from './dates'
 import { describeSchedule, nextAfter, parseSchedule, type Schedule } from './schedule'
 
 export const GREENHOUSE = 'Greenhouse'
 
-// The kinds of plant a habit can grow as (HabitPlant draws each).
-export const PLANT_KINDS = ['sprig', 'fern', 'tulip', 'cactus', 'sunflower'] as const
-export type PlantKind = (typeof PLANT_KINDS)[number]
+// How many plants every theme has for habits to grow as.
+export const PLANT_SLOTS = 5
+// The names plants were once chosen by, in their places: still understood.
+const PLANT_NAMES = ['sprig', 'fern', 'tulip', 'cactus', 'sunflower']
 
 // Habits with no schedule (or one this app can't read) are taken as daily.
 const DAILY: Schedule = { kind: 'interval', unit: 'day', every: 1 }
@@ -32,7 +34,8 @@ export interface Habit {
   schedule: Schedule
   // The schedule as written, if it couldn't be read (so it can be pointed out).
   unreadable?: string
-  plant: PlantKind
+  // Which of the theme's plants it grows as, from 0.
+  plant: number
   // Every day it was watered, oldest first, without repeats.
   days: Day[]
 }
@@ -48,17 +51,25 @@ const field = (front: string | undefined, key: string): string | undefined =>
     .replace(/^["']|["']$/g, '')
 
 // Without a plant chosen, one picked from the name, so each habit keeps its look.
-function plantFor(name: string): PlantKind {
+function plantFor(name: string): number {
   let hash = 0
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0
-  return PLANT_KINDS[Math.abs(hash) % PLANT_KINDS.length]
+  return Math.abs(hash) % PLANT_SLOTS
+}
+
+// The plant chosen in the front matter: a place, or one of the old names.
+function chosenPlant(written: string | undefined): number | undefined {
+  if (written === undefined) return undefined
+  if (/^\d+$/.test(written)) return Number(written) < PLANT_SLOTS ? Number(written) : undefined
+  const named = PLANT_NAMES.indexOf(written.toLowerCase())
+  return named < 0 ? undefined : named
 }
 
 export function parseHabit(path: string, text: string): Habit {
   const name = (path.split('/').pop() ?? path).replace(/\.md$/i, '')
   const front = FRONT_MATTER.exec(text)
   const written = field(front?.[1], 'habit')
-  const chosen = field(front?.[1], 'plant')?.toLowerCase()
+  const chosen = chosenPlant(field(front?.[1], 'plant'))
   const schedule = written ? parseSchedule(written) : null
   const body = front ? text.slice(front[0].length) : text
   const days = new Set<Day>()
@@ -71,7 +82,7 @@ export function parseHabit(path: string, text: string): Habit {
     name,
     schedule: schedule ?? DAILY,
     unreadable: written && !schedule ? written : undefined,
-    plant: PLANT_KINDS.find((kind) => kind === chosen) ?? plantFor(name),
+    plant: chosen ?? plantFor(name),
     days: [...days].sort()
   }
 }
@@ -98,7 +109,8 @@ function withField(text: string, key: string, value: string): string {
 export const withSchedule = (text: string, schedule: Schedule): string =>
   withField(text, 'habit', describeSchedule(schedule))
 
-export const withPlant = (text: string, plant: PlantKind): string => withField(text, 'plant', plant)
+export const withPlant = (text: string, plant: number): string =>
+  withField(text, 'plant', String(plant))
 
 // The file with `day` watered: a "- YYYY-MM-DD" line among the others, in date
 // order (or a new list at the end). Unchanged if it's already there.

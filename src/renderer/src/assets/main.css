@@ -39,6 +39,16 @@
   --path-stone-light: transparent;
   --path-joints: transparent;
   --path-edge: transparent;
+  /* Gravel paving (url(#garden-gravel)): the gravel, and its lighter and darker
+     grains. */
+  --path-gravel: transparent;
+  --path-gravel-light: transparent;
+  --path-gravel-dark: transparent;
+  /* Stepping stones laid along the middle of every path, lit on top: shown only
+     if --path-steps is set to block. */
+  --path-steps: none;
+  --path-step: transparent;
+  --path-step-light: transparent;
 
   --seed-size: 10px;
   --seed-gap: 12px;
@@ -143,8 +153,10 @@
   --marquee-border: var(--ev-c-text-3);
   --marquee-background: rgba(255, 255, 255, 0.05);
 
-  /* The greenhouse (GreenhouseView): habits as potted plants (HabitPlant). Leaves
-     fade towards --habit-leaf-dry the thirstier a plant gets. */
+  /* The greenhouse (GreenhouseView): habits as potted plants (HabitPlant). Which
+     plants: a set from plants/index.ts ('garden' or 'japanese'). Leaves fade
+     towards --habit-leaf-dry the thirstier a plant gets. */
+  --habit-plants: garden;
   --habit-leaf: #8ea886;
   --habit-leaf-light: #a9c09f;
   --habit-leaf-dry: #8f7a5c;
@@ -166,6 +178,19 @@
   --habit-cactus-flower: #e4b3c6;
   --habit-sunflower: #e3cf8a;
   --habit-sunflower-centre: #6b5a44;
+  /* The Japanese plants' own colours. */
+  --habit-bark: #6e6359;
+  --habit-blossom: #e6c3cf;
+  --habit-blossom-light: #f1dbe3;
+  --habit-blossom-centre: #c98aa0;
+  --habit-bamboo: #a3ad84;
+  --habit-bamboo-node: #6f7a58;
+  --habit-iris: #9b8fc4;
+  --habit-iris-light: #b9afdb;
+  --habit-iris-mark: #e3cf8a;
+  --habit-moss: #6f8466;
+  --habit-maple: #c98a7a;
+  --habit-maple-light: #dba596;
   --habit-thirsty-text: #d9b47e;
   --habit-day: rgba(255, 255, 255, 0.06);
   --habit-day-watered: #8ea886;
@@ -1109,6 +1134,30 @@ html.retiling::view-transition-new(root) {
 
 .cobble-light {
   fill: var(--path-stone-light);
+}
+
+.gravel {
+  fill: var(--path-gravel);
+}
+
+.gravel-light {
+  fill: var(--path-gravel-light);
+}
+
+.gravel-dark {
+  fill: var(--path-gravel-dark);
+}
+
+.path-steps {
+  display: var(--path-steps);
+}
+
+.path-step {
+  fill: var(--path-step);
+}
+
+.path-step-light {
+  fill: var(--path-step-light);
 }
 
 .bed > * {
