@@ -3,8 +3,10 @@ import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { formatting } from '../editor/formatting'
 import { images } from '../editor/images'
 import { gardenFacet, links, type GardenAccess } from '../editor/links'
+import { preview } from '../editor/preview'
 import { slashCommands } from '../editor/slash'
 import { taskDialog, tasks } from '../editor/tasks'
 import { editorTheme } from '../editor/theme'
@@ -39,6 +41,8 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
       markdown({ base: markdownLanguage }),
       EditorView.lineWrapping,
       editorTheme,
+      formatting,
+      preview,
       tasks,
       taskDialog.of((view, line) => setEditingTask({ line, text: view.state.doc.line(line).text })),
       gardenSlot.of(gardenFacet.of(initialGarden)),

@@ -4,8 +4,10 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorView, keymap, tooltips } from '@codemirror/view'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { formatting } from '../editor/formatting'
 import { imageUrl, images } from '../editor/images'
 import { followLink, gardenFacet, linkTarget, links, type GardenAccess } from '../editor/links'
+import { preview } from '../editor/preview'
 import { slashCommands } from '../editor/slash'
 import { tasks } from '../editor/tasks'
 import { editorTheme } from '../editor/theme'
@@ -133,6 +135,8 @@ export function CardTextEditor({
       markdown({ base: markdownLanguage }),
       EditorView.lineWrapping,
       editorTheme,
+      formatting,
+      preview,
       tasks,
       gardenFacet.of(initialGarden),
       links(boardPath),

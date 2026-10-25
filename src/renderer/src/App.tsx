@@ -150,10 +150,11 @@ function App(): React.JSX.Element {
     localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? 'open' : 'closed')
   }, [sidebarOpen])
 
-  // Ctrl+B toggles the sidebar and Ctrl+, opens settings, as in VS Code.
+  // Ctrl+B toggles the sidebar and Ctrl+, opens settings, as in VS Code. Not when
+  // something's already handled the key: in a note, Ctrl+B makes text bold.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!(event.ctrlKey || event.metaKey)) return
+      if (!(event.ctrlKey || event.metaKey) || event.defaultPrevented) return
       if (event.key.toLowerCase() === 'b') {
         event.preventDefault()
         toggleSidebar()
