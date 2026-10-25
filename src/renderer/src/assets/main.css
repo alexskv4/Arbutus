@@ -1535,6 +1535,17 @@ html.retiling::view-transition-new(root) {
   color: var(--editor-task-done);
 }
 
+/* Its bold, italic, code and links too (not those of tasks listed under it). */
+.card-markdown
+  li.task-list-item:has(> .cm-task-box[aria-checked='true'])
+  > :is(strong, em, code, del, a),
+.card-markdown
+  li.task-list-item:has(> .cm-task-box[aria-checked='true'])
+  > p
+  :is(strong, em, code, del, a) {
+  color: var(--editor-task-done);
+}
+
 .card-markdown :is(strong, em) {
   color: var(--md-emphasis);
 }

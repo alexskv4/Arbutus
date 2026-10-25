@@ -19,6 +19,9 @@ const look = EditorView.theme(
     // Task checkboxes (.cm-task-box) and links (.cm-md-link) are styled in main.css,
     // because board cards draw them outside the editor too.
     '.cm-task-done': { color: 'var(--editor-task-done)' },
+    // Bold, italic, code and links on a done line go grey with it (their own
+    // colours would win otherwise); its date chips keep theirs.
+    '.cm-task-done :not(.cm-task-chip):not(.cm-task-box)': { color: 'var(--editor-task-done)' },
     // Snippet placeholders (from the slash menu): the one being filled in, and the
     // ones Tab moves on to, so it's clear there's more to fill.
     '.cm-snippetField': {
