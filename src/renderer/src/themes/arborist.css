@@ -114,6 +114,11 @@
   --habit-sunflower: #f2c13d;
   --habit-sunflower-centre: #5a3d27;
   --habit-thirsty-text: #e3b46a;
+  /* Trackers: ivy climbing a wooden lattice. */
+  --tracker-leaves: ivy;
+  --tracker-vine: #4f6e34;
+  --tracker-trellis: rgba(201, 166, 118, 0.16);
+  --tracker-good: #9cc27a;
   --habit-day: rgba(156, 194, 122, 0.08);
   --habit-day-watered: #6aa86a;
   --greenhouse-row-background: rgba(74, 52, 30, 0.22);

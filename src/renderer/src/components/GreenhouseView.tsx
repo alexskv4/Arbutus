@@ -36,10 +36,19 @@ import {
   type TaskFields
 } from '../greenhouse/recurring'
 import { describeSchedule, type Schedule } from '../greenhouse/schedule'
-import { themePlants, type Plant } from '../plants'
+import {
+  isTracker,
+  parseTracker,
+  trackerFile,
+  withEntry,
+  withoutEntry,
+  withSettings
+} from '../greenhouse/trackers'
+import { themeLeaves, themePlants, type Plant } from '../plants'
 import HabitPlant from './HabitPlant'
 import SchedulePicker from './SchedulePicker'
 import TaskEditor from './TaskEditor'
+import Trellis, { NewTracker, TrackerDetails } from './Trellis'
 
 // Where tasks added in the greenhouse go, unless another note is picked.
 const TASKS_NOTE = 'Tasks.md'
@@ -122,7 +131,8 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
   const [texts, setTexts] = useState<Record<string, string>>({})
   const [found, setFound] = useState<FoundTask[]>([])
   const [planting, setPlanting] = useState(false)
-  // The habit whose details are open.
+  const [startingTracker, setStartingTracker] = useState(false)
+  // The habit or tracker whose details are open.
   const [open, setOpen] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // The task dialog: adding one, or changing one from the list.
@@ -174,15 +184,24 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
     return () => clearTimeout(timer)
   }, [notice])
 
-  const habits = paths
-    .filter((path) => texts[path] !== undefined)
+  // The Greenhouse's notes are habits, and trackers (those that say so).
+  const read = paths.filter((path) => texts[path] !== undefined)
+  const habits = read
+    .filter((path) => !isTracker(texts[path]))
     .map((path) => parseHabit(path, texts[path]))
+  const trackers = read
+    .filter((path) => isTracker(texts[path]))
+    .map((path) => parseTracker(path, texts[path]))
   const states = new Map(habits.map((habit) => [habit.path, habitState(habit, day)]))
-  // The theme's plants. Read each time, so changing theme (which redraws the app)
-  // changes them.
+  // The theme's plants, and what grows on its vines. Read each time, so changing
+  // theme (which redraws the app) changes them.
   const plants = themePlants()
+  const leaves = themeLeaves()
+  const loggedToday = trackers.filter((tracker) => tracker.entries.at(-1)?.day === day).length
+  const openTracker = trackers.find((tracker) => tracker.path === open)
 
-  // Saves a habit note's new text (after watering, or a new schedule).
+  // Saves a habit or tracker note's new text (after watering or logging, or new
+  // settings).
   const save = (path: string, text: string): void => {
     setTexts((current) => ({ ...current, [path]: text }))
     window.api.writeFile(path, text).catch((error) => setNotice(messageOf(error)))
@@ -347,11 +366,15 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
                   ? 'Everything watered today.'
                   : `${watered} of ${todayHabits.length} watered today.`}
             {dueTasks.length > 0 && ` ${plural(dueTasks.length, 'task')} to do.`}
+            {trackers.length > 0 && ` ${loggedToday} of ${trackers.length} logged today.`}
           </p>
         </div>
         <div className="greenhouse-header-buttons">
           <button className="greenhouse-add-task" onClick={() => setTaskDialog({ kind: 'new' })}>
             + Add task
+          </button>
+          <button className="greenhouse-add-task" onClick={() => setStartingTracker(true)}>
+            + Track something
           </button>
           <button className="greenhouse-plant" onClick={() => setPlanting(true)}>
             + Plant a habit
@@ -403,64 +426,93 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
         />
       )}
 
-      {/* The habits, with what's to do beside them. */}
+      {startingTracker && (
+        <NewTracker
+          onCancel={() => setStartingTracker(false)}
+          onCreate={async (name, settings) => {
+            if (!tree.some((node) => node.path === GREENHOUSE)) {
+              await window.api.plant('', 'folder', GREENHOUSE).catch(() => {})
+            }
+            const path = await window.api.plant(GREENHOUSE, 'note', name)
+            await window.api.writeFile(path, trackerFile(name.trim(), settings))
+            setStartingTracker(false)
+            await onPlanted()
+          }}
+        />
+      )}
+
+      {/* The habits and the trellis, with what's to do beside them. */}
       <div className="greenhouse-columns">
-        {habits.length > 0 && (
-          <section className="greenhouse-section greenhouse-habits">
-            <h2>Habits</h2>
-            <div className="greenhouse-bench">
-              {habits.map((habit) => {
-                const state = states.get(habit.path)!
-                return (
-                  <article
-                    key={habit.path}
-                    className={[
-                      'habit-pot',
-                      state.due && 'due',
-                      state.thirst > 0 && 'thirsty',
-                      justWatered === habit.path && 'just-watered'
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
-                    <button
-                      className="habit-pot-plant"
-                      aria-label={
-                        state.wateredToday
-                          ? `Watered ${habit.name} today: undo`
-                          : `Water ${habit.name}`
-                      }
-                      title={state.wateredToday ? 'Watered today (tap to undo)' : 'Water it'}
-                      onClick={() => toggle(habit, day)}
+        <div className="greenhouse-main">
+          {habits.length > 0 && (
+            <section className="greenhouse-section greenhouse-habits">
+              <h2>Habits</h2>
+              <div className="greenhouse-bench">
+                {habits.map((habit) => {
+                  const state = states.get(habit.path)!
+                  return (
+                    <article
+                      key={habit.path}
+                      className={[
+                        'habit-pot',
+                        state.due && 'due',
+                        state.thirst > 0 && 'thirsty',
+                        justWatered === habit.path && 'just-watered'
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                     >
-                      <HabitPlant
-                        plant={plants[habit.plant]}
-                        stage={state.stage}
-                        thirst={state.thirst}
-                        wateredToday={state.wateredToday}
-                      />
-                    </button>
-                    <button className="habit-pot-name" onClick={() => setOpen(habit.path)}>
-                      {habit.name}
-                    </button>
-                    <p className="habit-pot-status">{statusText(state, day)}</p>
-                    <p className="habit-pot-streak">
-                      {streakText(state) || describeSchedule(habit.schedule)}
-                    </p>
-                    <button
-                      className="habit-water"
-                      role="checkbox"
-                      aria-checked={state.wateredToday}
-                      onClick={() => toggle(habit, day)}
-                    >
-                      {state.wateredToday ? 'Watered' : 'Water'}
-                    </button>
-                  </article>
-                )
-              })}
-            </div>
-          </section>
-        )}
+                      <button
+                        className="habit-pot-plant"
+                        aria-label={
+                          state.wateredToday
+                            ? `Watered ${habit.name} today: undo`
+                            : `Water ${habit.name}`
+                        }
+                        title={state.wateredToday ? 'Watered today (tap to undo)' : 'Water it'}
+                        onClick={() => toggle(habit, day)}
+                      >
+                        <HabitPlant
+                          plant={plants[habit.plant]}
+                          stage={state.stage}
+                          thirst={state.thirst}
+                          wateredToday={state.wateredToday}
+                        />
+                      </button>
+                      <button className="habit-pot-name" onClick={() => setOpen(habit.path)}>
+                        {habit.name}
+                      </button>
+                      <p className="habit-pot-status">{statusText(state, day)}</p>
+                      <p className="habit-pot-streak">
+                        {streakText(state) || describeSchedule(habit.schedule)}
+                      </p>
+                      <button
+                        className="habit-water"
+                        role="checkbox"
+                        aria-checked={state.wateredToday}
+                        onClick={() => toggle(habit, day)}
+                      >
+                        {state.wateredToday ? 'Watered' : 'Water'}
+                      </button>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          {trackers.length > 0 && (
+            <Trellis
+              trackers={trackers}
+              day={day}
+              leaves={leaves}
+              onLog={(tracker, on, value) =>
+                save(tracker.path, withEntry(texts[tracker.path], on, value))
+              }
+              onOpen={(tracker) => setOpen(tracker.path)}
+            />
+          )}
+        </div>
 
         {(today.length > 0 || upcoming.length > 0) && (
           <div className="greenhouse-tasks" ref={taskLists}>
@@ -507,12 +559,32 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
         )}
       </div>
 
-      {habits.length === 0 && !planting && (
+      {habits.length === 0 && trackers.length === 0 && !planting && !startingTracker && (
         <p className="greenhouse-empty">
           Habits grow here. Plant one, water it each time you do it, and watch it grow.
           <br />
+          Track a number every day, like your weight or your sleep, and watch it climb its trellis.
+          <br />
           Tasks with a date show up here too: add one here, or give any to-do in a note a date.
         </p>
+      )}
+
+      {openTracker && (
+        <TrackerDetails
+          key={openTracker.path}
+          tracker={openTracker}
+          day={day}
+          leaves={leaves}
+          onLog={(on, value) =>
+            save(openTracker.path, withEntry(texts[openTracker.path], on, value))
+          }
+          onRemove={(on) => save(openTracker.path, withoutEntry(texts[openTracker.path], on))}
+          onSettings={(settings) =>
+            save(openTracker.path, withSettings(texts[openTracker.path], settings))
+          }
+          onOpenNote={() => onOpen(openTracker.path)}
+          onClose={() => setOpen(null)}
+        />
       )}
 
       {opened && (

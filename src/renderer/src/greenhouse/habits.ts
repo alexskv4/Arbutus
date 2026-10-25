@@ -40,11 +40,11 @@ export interface Habit {
   days: Day[]
 }
 
-const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
+export const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 const LOG_LINE = /^\s*[-*+]\s+(\d{4}-\d{2}-\d{2})(?=\s|$)/
 
 // A front matter value, without quotes.
-const field = (front: string | undefined, key: string): string | undefined =>
+export const field = (front: string | undefined, key: string): string | undefined =>
   front
     ?.match(new RegExp(`^${key}:\\s*(.*)$`, 'm'))?.[1]
     .trim()
@@ -92,9 +92,17 @@ export function habitFile(name: string, schedule: Schedule): string {
   return `---\nhabit: ${describeSchedule(schedule)}\n---\n# ${name}\n`
 }
 
+// The file without `key` in its front matter.
+export function withoutField(text: string, key: string): string {
+  const front = FRONT_MATTER.exec(text)
+  if (!front) return text
+  const inside = front[1].replace(new RegExp(`^${key}:.*(?:\\r?\\n|$)`, 'm'), '')
+  return text.replace(front[1], inside.replace(/\r?\n$/, ''))
+}
+
 // The file with `key: value` set in its front matter (adding front matter if
 // there's none).
-function withField(text: string, key: string, value: string): string {
+export function withField(text: string, key: string, value: string): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const line = `${key}: ${value}`
   const pattern = new RegExp(`^${key}:.*$`, 'm')

@@ -33,6 +33,17 @@ const SETS: Record<string, Plant[]> = {
   ]
 }
 
+// What grows on the vines trackers climb as (TrackerVine), picked by the theme
+// (--tracker-leaves).
+export type LeafStyle = 'leaf' | 'ivy' | 'blossom'
+
+export function themeLeaves(): LeafStyle {
+  const style = getComputedStyle(document.documentElement)
+    .getPropertyValue('--tracker-leaves')
+    .trim()
+  return style === 'ivy' || style === 'blossom' ? style : 'leaf'
+}
+
 // The theme's set of plants, as it is now.
 export function themePlants(): Plant[] {
   const id = getComputedStyle(document.documentElement).getPropertyValue('--habit-plants').trim()

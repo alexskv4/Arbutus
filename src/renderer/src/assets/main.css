@@ -192,6 +192,20 @@
   --habit-maple: #c98a7a;
   --habit-maple-light: #dba596;
   --habit-thirsty-text: #d9b47e;
+  /* Trackers (Trellis.tsx): vines up a trellis. What grows on the vine (leaf, ivy or
+     blossom), its stem and leaves, the trellis behind, the goal's line and flower,
+     and how a change for the better or the worse is coloured. */
+  --tracker-leaves: leaf;
+  --tracker-vine: var(--habit-stem);
+  --tracker-leaf: var(--habit-leaf);
+  --tracker-leaf-light: var(--habit-leaf-light);
+  --tracker-trellis: rgba(255, 255, 255, 0.07);
+  --tracker-goal: var(--ev-c-text-3);
+  --tracker-flower: var(--habit-flower);
+  --tracker-flower-light: var(--habit-flower);
+  --tracker-flower-centre: var(--habit-flower-centre);
+  --tracker-good: #9cc98f;
+  --tracker-bad: var(--error-text);
   --habit-day: rgba(255, 255, 255, 0.06);
   --habit-day-watered: #8ea886;
   --greenhouse-row-background: rgba(255, 255, 255, 0.03);
@@ -1712,7 +1726,7 @@ html.retiling::view-transition-new(root) {
 }
 
 @container (min-width: 760px) {
-  .greenhouse-columns:has(> .greenhouse-habits):has(> .greenhouse-tasks) {
+  .greenhouse-columns:has(> .greenhouse-main > *):has(> .greenhouse-tasks) {
     grid-template-columns: minmax(0, 1fr) 300px;
   }
 }
@@ -2353,6 +2367,306 @@ html.retiling::view-transition-new(root) {
 .plant-choice .habit-plant {
   width: 56px;
   height: 67px;
+}
+
+/* The trellis (Trellis.tsx): a card for each tracker. */
+.tracker-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.tracker-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: calc(var(--panel-radius) * 1.5);
+  background: var(--greenhouse-row-background);
+}
+
+.tracker-card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  row-gap: 2px;
+  padding: 0;
+  text-align: left;
+}
+
+.tracker-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tracker-latest {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--nav-text-current);
+}
+
+.tracker-latest.none {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ev-c-text-3);
+}
+
+.tracker-detail {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+  color: var(--ev-c-text-3);
+}
+
+.tracker-change.good {
+  color: var(--tracker-good);
+}
+
+.tracker-change.bad {
+  color: var(--tracker-bad);
+}
+
+.tracker-card-top .tracker-vine {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+}
+
+/* The vine (TrackerVine.tsx). */
+.tracker-vine {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.tracker-trellis line {
+  stroke: var(--tracker-trellis);
+  stroke-width: 1;
+}
+
+.tracker-stem {
+  fill: none;
+  stroke: var(--tracker-vine);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tracker-vine.big .tracker-stem {
+  stroke-width: 2.2;
+}
+
+.tracker-stem.tendril {
+  stroke-width: 1;
+}
+
+.tracker-goal line {
+  stroke: var(--tracker-goal);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.tracker-axes text,
+.tracker-goal text {
+  fill: var(--ev-c-text-3);
+  font-size: 11px;
+}
+
+.tracker-point {
+  fill: transparent;
+}
+
+.tracker-point:hover {
+  fill: var(--tracker-trellis);
+  stroke: var(--tracker-vine);
+}
+
+/* Logging a number: − and + either side of it, big enough for a finger. */
+.tracker-log {
+  display: flex;
+  gap: 6px;
+}
+
+.tracker-log input,
+.tracker-entries input,
+.tracker-settings input,
+.tracker-log-day input[type='date'] {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--input-background);
+  color: var(--color-text);
+  font: inherit;
+  outline: none;
+}
+
+.tracker-log input {
+  flex: 1;
+  min-height: 40px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.tracker-log input:focus,
+.tracker-entries input:focus,
+.tracker-settings input:focus {
+  border-color: var(--plot-border-hover);
+}
+
+.tracker-step {
+  flex: 0 0 40px;
+  min-height: 40px;
+  border: 1.5px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  color: var(--nav-text-current);
+  font-size: 18px;
+}
+
+.tracker-step:hover {
+  border-color: var(--task-border-hover);
+}
+
+.tracker-submit {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--panel-radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.tracker-submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Starting a tracker, and its settings. */
+.tracker-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tracker-settings label {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--nav-text);
+}
+
+.tracker-better {
+  display: flex;
+  gap: 6px;
+}
+
+.tracker-better button,
+.tracker-ranges button {
+  flex: 1;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1.5px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  color: var(--nav-text);
+}
+
+.tracker-better button.selected,
+.tracker-ranges button.selected {
+  border-color: var(--accent);
+  color: var(--nav-text-current);
+  font-weight: 600;
+}
+
+/* A tracker's details. */
+.tracker-details .habit-details-header {
+  margin-bottom: 14px;
+}
+
+.tracker-ranges {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tracker-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tracker-stats div {
+  padding: 8px 10px;
+  border-radius: var(--panel-radius);
+  background: var(--greenhouse-row-background);
+}
+
+.tracker-stats dt {
+  font-size: 12px;
+  color: var(--ev-c-text-3);
+}
+
+.tracker-stats dd {
+  font-weight: 600;
+}
+
+.tracker-log-day {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tracker-log-day input[type='date'] {
+  min-height: 40px;
+  color-scheme: dark;
+}
+
+.tracker-log-day .tracker-log {
+  flex: 1;
+  min-width: 240px;
+}
+
+.tracker-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.tracker-entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 48px 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  font-size: 14px;
+}
+
+.tracker-entries input {
+  text-align: right;
+}
+
+.tracker-entry-unit {
+  color: var(--ev-c-text-3);
+}
+
+.tracker-remove {
+  min-height: 32px;
+  border-radius: 4px;
+  color: var(--ev-c-text-3);
+}
+
+.tracker-remove:hover {
+  background: var(--color-background-mute);
+  color: var(--error-text);
 }
 
 /* Weeks across, Monday to Sunday down; scrolls sideways once there are many. */

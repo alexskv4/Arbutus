@@ -124,6 +124,14 @@
   --habit-soil-dry: #75606a;
   --habit-water: #a8c8f0;
   --habit-thirsty-text: #ffc98a;
+  /* Trackers: a woody vine in blossom, a bloom for every day logged. */
+  --tracker-leaves: blossom;
+  --tracker-vine: #8a6260;
+  --tracker-trellis: rgba(196, 147, 165, 0.16);
+  --tracker-flower: #f7a8c2;
+  --tracker-flower-light: #fcd3e0;
+  --tracker-flower-centre: #d0668c;
+  --tracker-good: #a8dba8;
   --habit-day: rgba(244, 166, 192, 0.1);
   --habit-day-watered: #f08cb0;
   --greenhouse-row-background: rgba(244, 166, 192, 0.05);
