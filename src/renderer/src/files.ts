@@ -5,6 +5,15 @@ export function seedName(fileName: string): string {
   return fileName.replace(/\.(md|canvas)$/i, '')
 }
 
+// One of four kinds for a seed, fixed by its path, so a theme can draw seeds
+// differently (Arborist's pines, oaks, birches and shrubs) and each keeps its look,
+// in the garden and the sidebar alike.
+export function seedVariant(path: string): number {
+  let hash = 0
+  for (let i = 0; i < path.length; i++) hash = (hash * 31 + path.charCodeAt(i)) | 0
+  return Math.abs(hash) % 4
+}
+
 export function isBoard(path: string): boolean {
   return path.toLowerCase().endsWith('.canvas')
 }

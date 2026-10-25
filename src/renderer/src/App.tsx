@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '../../shared/types'
 import BoardEditor from './components/BoardEditor'
 import FileTree from './components/FileTree'
+import NavIcon from './components/NavIcon'
 import GardenView from './components/GardenView'
 import GreenhouseView from './components/GreenhouseView'
 import { GREENHOUSE } from './greenhouse/habits'
@@ -277,13 +278,26 @@ function App(): React.JSX.Element {
         <div className="sidebar-inner">
           <div className="garden-header">
             <button className="garden-name" onClick={() => goToFolder('')} title={root}>
-              {root.split(/[\\/]/).pop()}
+              <NavIcon name="garden" />
+              <span>{root.split(/[\\/]/).pop()}</span>
             </button>
-            <button className="garden-switch" onClick={openGarden} title="Open another garden">
-              ⇄
+            <button
+              className="garden-switch nav-button"
+              onClick={openGarden}
+              title="Open another garden"
+              aria-label="Open another garden"
+            >
+              <NavIcon name="switch" />
             </button>
           </div>
-          <FileTree nodes={tree} selectedPath={note?.path ?? null} onSelect={selectNote} />
+          <nav className="tree-root" aria-label="Garden">
+            <FileTree
+              nodes={tree}
+              selectedPath={note?.path ?? null}
+              currentFolder={note ? null : folder}
+              onSelect={selectNote}
+            />
+          </nav>
         </div>
       </aside>
       <main className="content">

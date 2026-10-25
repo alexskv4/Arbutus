@@ -144,6 +144,16 @@
   --greenhouse-plot-background: rgba(255, 220, 232, 0.06);
   --greenhouse-plot-panes: rgba(255, 220, 232, 0.14);
 
+  /* The sidebar: deep plum, blossom for each note, walls for plots. */
+  --sidebar-background: #1c1218;
+  --sidebar-border: #34232e;
+  --sidebar-selected: rgba(244, 166, 192, 0.16);
+  --sidebar-hover: rgba(244, 166, 192, 0.08);
+  --sidebar-guide: rgba(196, 147, 165, 0.25);
+  --sidebar-plot: #c493a5;
+  --sidebar-accent: #f4a6c0;
+  --tree-seed-size: 16px;
+
   --scrollbar-thumb: rgba(244, 166, 192, 0.24);
   --scrollbar-thumb-hover: rgba(244, 166, 192, 0.42);
   --panel-shadow: 0 10px 28px rgba(10, 0, 6, 0.55);

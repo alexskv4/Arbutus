@@ -224,6 +224,21 @@
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
 
   --sidebar-width: 260px;
+  /* The sidebar (FileTree.tsx): its ground and edge, text, the row under the
+     pointer and the open one, the lines down nested plots, the plot icon's colour,
+     and the garden's sprout by its name. Seeds are drawn --tree-seed-size, in the
+     same room (--tree-icon-room) as everything else. */
+  --sidebar-background: var(--color-background-soft);
+  --sidebar-border: var(--nav-border);
+  --sidebar-text: var(--nav-text);
+  --sidebar-text-current: var(--nav-text-current);
+  --sidebar-hover: var(--color-background-mute);
+  --sidebar-selected: var(--ev-c-gray-3);
+  --sidebar-guide: var(--color-background-mute);
+  --sidebar-plot: var(--plot-border-hover);
+  --sidebar-accent: var(--nav-text);
+  --tree-icon-room: 16px;
+  --tree-seed-size: 7px;
   --sidebar-duration: 220ms;
 
   --hover-duration: 150ms;
@@ -292,72 +307,208 @@ button {
   width: var(--sidebar-width);
   flex-shrink: 0;
   overflow: hidden;
-  background: var(--color-background-soft);
+  border-right: 1px solid var(--sidebar-border);
+  background: var(--sidebar-background);
+  color: var(--sidebar-text);
   user-select: none;
   transition: width var(--sidebar-duration) var(--zoom-easing);
 }
 
 .sidebar.closed {
   width: 0;
+  border-right-width: 0;
 }
 
 /* Fixed width, so the tree slides out of view instead of squashing as it closes. */
 .sidebar-inner {
+  display: flex;
+  flex-direction: column;
   width: var(--sidebar-width);
   height: 100%;
-  overflow-y: auto;
-  padding: 12px 8px;
 }
 
+/* The same height and line as the nav bar beside it, so the two read as one bar. */
 .garden-header {
   display: flex;
-  margin-bottom: 8px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 45px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--nav-border);
+  -webkit-app-region: drag;
+}
+
+.garden-header button {
+  -webkit-app-region: no-drag;
 }
 
 .garden-name {
+  display: flex;
   flex: 1;
-  text-align: left;
-  padding: 4px 8px;
-  border-radius: 4px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--panel-radius);
+  color: var(--sidebar-text-current);
+  font-size: 15px;
   font-weight: 600;
+  text-align: left;
+}
+
+.garden-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.garden-name .nav-icon {
+  flex-shrink: 0;
+  color: var(--sidebar-accent);
 }
 
 .garden-switch {
-  padding: 4px 8px;
-  border-radius: 4px;
-  color: var(--ev-c-text-3);
+  display: grid;
+  place-items: center;
+  padding: 0;
 }
 
-.garden-name:hover,
-.garden-switch:hover {
-  background: var(--color-background-mute);
+.garden-name:hover {
+  background: var(--sidebar-hover);
+}
+
+.sidebar .tree-root {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 6px 16px;
 }
 
 .tree {
   padding: 0;
+  list-style: none;
 }
 
+/* Plots inside plots: indented, with a faint line down from the plot above. */
 .tree .tree {
-  padding-left: 14px;
+  margin-left: 15px;
+  padding-left: 4px;
+  border-left: 1px solid var(--sidebar-guide);
 }
 
 .tree-row {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
+  min-height: 30px;
+  padding: 2px 8px 2px 2px;
+  border-radius: var(--panel-radius);
+  font-size: 13.5px;
   text-align: left;
-  padding: 2px 8px;
-  border-radius: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tree-row:hover {
-  background: var(--color-background-mute);
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text-current);
 }
 
-.tree-row.selected {
-  background: var(--ev-c-gray-3);
+/* The open note, or the plot being looked at. */
+.tree-row.selected,
+.tree-row.current {
+  background: var(--sidebar-selected);
+  color: var(--sidebar-text-current);
+  font-weight: 500;
+}
+
+/* An open plot with nothing in it, lined up with where its seeds' names would be
+   (past the chevron and icon room a row starts with). */
+.tree-empty {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding-left: calc(2px + 16px + 4px + var(--tree-icon-room) + 4px + 4px);
+  color: var(--ev-c-text-3);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-chevron {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  color: var(--ev-c-text-3);
+  transition: transform var(--hover-duration);
+}
+
+.tree-chevron .nav-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.tree-chevron.open {
+  transform: rotate(90deg);
+}
+
+/* A plot's, seed's or board's picture, centred in the same room for each. */
+.tree-icon {
+  display: grid;
+  flex: 0 0 var(--tree-icon-room);
+  place-items: center;
+  height: var(--tree-icon-room);
+  margin-right: 4px;
+}
+
+.tree-icon .nav-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--sidebar-plot);
+}
+
+/* A plot: a little bed edged in the theme's fence colour. */
+.tree-plot {
+  width: 12px;
+  height: 11px;
+  border: 1.5px solid var(--sidebar-plot);
+  border-radius: 2px;
+  background: var(--plot-background);
+}
+
+/* A seed or board, as the garden view draws it (the theme's tree, or a dot). */
+.tree-seed {
+  --seed-image: var(--seed-image-0);
+  width: var(--tree-seed-size);
+  height: var(--tree-seed-size);
+  border-radius: var(--seed-radius);
+  background:
+    var(--seed-image) center / contain no-repeat,
+    var(--seed-fill);
+}
+
+.tree-seed[data-variant='1'] {
+  --seed-image: var(--seed-image-1);
+}
+
+.tree-seed[data-variant='2'] {
+  --seed-image: var(--seed-image-2);
+}
+
+.tree-seed[data-variant='3'] {
+  --seed-image: var(--seed-image-3);
+}
+
+.tree-seed.board {
+  --seed-image: var(--board-seed-image);
+  --seed-fill: var(--board-seed-fill);
+  border-radius: var(--board-seed-radius);
 }
 
 .content {

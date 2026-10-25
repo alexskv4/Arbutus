@@ -6,6 +6,10 @@ const PATHS = {
   forward: 'M6 3.5L10.5 8L6 12.5',
   up: 'M8 13V3.5M4 7.5L8 3.5L12 7.5',
   plus: 'M8 3V13M3 8H13',
+  // Arrows each way: swap to another garden.
+  switch: 'M3 5.5H12.5M10 3L12.5 5.5L10 8M13 10.5H3.5M6 8L3.5 10.5L6 13',
+  // A chevron pointing right, turned down when a folder's open.
+  chevron: 'M6.5 4L10.5 8L6.5 12',
   // Two sliders, each with its knob.
   settings:
     'M2.5 5H8.2M11.8 5H13.5M2.5 11H4.2M7.8 11H13.5M8.2 5A1.8 1.8 0 1 0 11.8 5A1.8 1.8 0 1 0 8.2 5M4.2 11A1.8 1.8 0 1 0 7.8 11A1.8 1.8 0 1 0 4.2 11',
