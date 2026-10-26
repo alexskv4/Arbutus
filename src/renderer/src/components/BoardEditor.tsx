@@ -396,12 +396,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   const show = (next: CanvasNode[]): void => {
     latest.current = next
     setNodes(next)
-    // A brand-new text card isn't written until it has some text, so leaving the
-    // board (or the app) mid-way never saves an empty card.
-    const keep = next.filter(
-      (node) => !(node.id === fresh.current && node.type === 'text' && !node.text?.trim())
-    )
-    save(JSON.stringify({ ...file, nodes: keep, edges: file.edges ?? [] }, null, '\t') + '\n')
+    save(JSON.stringify({ ...file, nodes: next, edges: file.edges ?? [] }, null, '\t') + '\n')
   }
 
   // Every change goes through here, so it's saved (nothing is written just by
@@ -870,33 +865,13 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
   }
 
   // Ends editing: clicking away, Escape, or focus leaving the board. Safe to call
-  // more than once. A text card left empty is removed; a brand-new one as if it
-  // had never been made.
+  // more than once. A card left empty stays, like any other (Delete takes it away).
   const stopEditing = (): void => {
-    const id = editingRef.current
-    if (!id) return
+    if (!editingRef.current) return
     editingRef.current = null
-    const node = latest.current.find((candidate) => candidate.id === id)
-    const isFresh = fresh.current === id
     fresh.current = null
     setEditing(null)
     viewport.current?.focus()
-
-    if (node?.type === 'text' && !(node.text ?? '').trim()) {
-      // A brand-new card goes back to how the board was before it, so a group
-      // that grew to take it shrinks back too.
-      const before = isFresh ? history.current.undo.pop() : undefined
-      if (before) {
-        show(before)
-        syncHistory()
-      } else {
-        update(
-          (all) => all.filter((candidate) => candidate.id !== id),
-          !isFresh && !typedOnce.current
-        )
-      }
-      setSelected([])
-    }
   }
 
   // Ticks or unticks the task in a text card whose list item starts at `offset`:
