@@ -507,7 +507,7 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
               day={day}
               leaves={leaves}
               onLog={(tracker, on, value) =>
-                save(tracker.path, withEntry(texts[tracker.path], on, value))
+                save(tracker.path, withEntry(texts[tracker.path], on, value, tracker.time))
               }
               onOpen={(tracker) => setOpen(tracker.path)}
             />
@@ -576,7 +576,7 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
           day={day}
           leaves={leaves}
           onLog={(on, value) =>
-            save(openTracker.path, withEntry(texts[openTracker.path], on, value))
+            save(openTracker.path, withEntry(texts[openTracker.path], on, value, openTracker.time))
           }
           onRemove={(on) => save(openTracker.path, withoutEntry(texts[openTracker.path], on))}
           onSettings={(settings) =>

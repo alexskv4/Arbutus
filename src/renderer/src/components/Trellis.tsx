@@ -3,10 +3,15 @@ import { addDays, shortDate, type Day } from '../greenhouse/dates'
 import {
   formatChange,
   formatNumber,
+  formatTime,
   isBetter,
+  isTime,
   reached,
   readNumber,
+  readValue,
+  showValue,
   since,
+  writeValue,
   stepFor,
   summary,
   weekChange,
@@ -26,19 +31,13 @@ import TrackerVine from './TrackerVine'
 // How many days a card's vine shows.
 const CARD_DAYS = 30
 
-const withUnit = (value: number, unit: string): string =>
-  unit ? `${formatNumber(value)} ${unit}` : formatNumber(value)
-
 // "+0.6 kg this week", coloured good or bad by which way is better.
 function Change({ tracker }: { tracker: Tracker }): React.JSX.Element | null {
   const change = weekChange(tracker.entries)
   if (change === undefined) return null
   const verdict = change === 0 ? '' : isBetter(change, tracker.better) ? ' good' : ' bad'
   return (
-    <span className={`tracker-change${verdict}`}>
-      {formatChange(change)}
-      {tracker.unit && ` ${tracker.unit}`} this week
-    </span>
+    <span className={`tracker-change${verdict}`}>{formatChange(change, tracker)} this week</span>
   )
 }
 
@@ -46,9 +45,9 @@ function Change({ tracker }: { tracker: Tracker }): React.JSX.Element | null {
 function goalText(tracker: Tracker): string {
   const latest = tracker.entries.at(-1)
   if (tracker.goal === undefined) return ''
-  if (!latest) return `Goal: ${withUnit(tracker.goal, tracker.unit)}`
+  if (!latest) return `Goal: ${showValue(tracker.goal, tracker)}`
   if (reached(tracker)) return 'Goal reached'
-  return `${withUnit(Math.abs(tracker.goal - latest.value), tracker.unit)} to go`
+  return `${showValue(Math.abs(tracker.goal - latest.value), tracker)} to go`
 }
 
 interface LogProps {
@@ -60,20 +59,36 @@ interface LogProps {
   label?: string
 }
 
-// A number to log: − and + to nudge it from the last one, or type it.
+// Whole numbers typed into the hours and minutes boxes, as minutes; undefined
+// until one has something in it (or if either isn't a whole number).
+function minutesOf(hours: string, minutes: string): number | undefined {
+  if (hours.trim() === '' && minutes.trim() === '') return undefined
+  if (!/^\d*$/.test(hours.trim()) || !/^\d*$/.test(minutes.trim())) return undefined
+  return Number(hours || 0) * 60 + Number(minutes || 0)
+}
+
+// A number to log: − and + to nudge it from the last one, or type it. A time is
+// typed as hours and minutes, in a box each.
 function LogNumber({ tracker, current, onLog, label = 'Log' }: LogProps): React.JSX.Element {
   const [text, setText] = useState('')
-  const step = stepFor(tracker.entries)
+  const [hours, setHours] = useState('')
+  const [minutes, setMinutes] = useState('')
+  const step = stepFor(tracker)
   const start = current ?? tracker.entries.at(-1)?.value ?? 0
-  const value = readNumber(text)
+  const value = tracker.time ? minutesOf(hours, minutes) : readNumber(text)
   const nudge = (by: number): void => {
     const next = Math.round(((value ?? start) + by) / step) * step
-    setText(formatNumber(next))
+    if (!tracker.time) return setText(formatNumber(next))
+    const total = Math.max(0, next)
+    setHours(String(Math.floor(total / 60)))
+    setMinutes(String(total % 60).padStart(2, '0'))
   }
   const submit = (): void => {
     if (value === undefined) return
     onLog(value)
     setText('')
+    setHours('')
+    setMinutes('')
   }
   return (
     <form
@@ -86,13 +101,34 @@ function LogNumber({ tracker, current, onLog, label = 'Log' }: LogProps): React.
       <button type="button" className="tracker-step" onClick={() => nudge(-step)} aria-label="Less">
         −
       </button>
-      <input
-        inputMode="decimal"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        placeholder={formatNumber(start)}
-        aria-label={`${tracker.name}${tracker.unit ? ` in ${tracker.unit}` : ''}`}
-      />
+      {tracker.time ? (
+        <span className="tracker-time">
+          <input
+            inputMode="numeric"
+            value={hours}
+            onChange={(event) => setHours(event.target.value)}
+            placeholder={String(Math.floor(start / 60))}
+            aria-label={`${tracker.name}: hours`}
+          />
+          <span aria-hidden="true">h</span>
+          <input
+            inputMode="numeric"
+            value={minutes}
+            onChange={(event) => setMinutes(event.target.value)}
+            placeholder={String(Math.round(start) % 60).padStart(2, '0')}
+            aria-label={`${tracker.name}: minutes`}
+          />
+          <span aria-hidden="true">m</span>
+        </span>
+      ) : (
+        <input
+          inputMode="decimal"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={formatNumber(start)}
+          aria-label={`${tracker.name}${tracker.unit ? ` in ${tracker.unit}` : ''}`}
+        />
+      )}
       <button type="button" className="tracker-step" onClick={() => nudge(step)} aria-label="More">
         +
       </button>
@@ -129,7 +165,7 @@ function Trellis({ trackers, day, leaves, onLog, onOpen }: TrellisProps): React.
               >
                 <span className="tracker-name">{tracker.name}</span>
                 {latest ? (
-                  <span className="tracker-latest">{withUnit(latest.value, tracker.unit)}</span>
+                  <span className="tracker-latest">{showValue(latest.value, tracker)}</span>
                 ) : (
                   <span className="tracker-latest none">Nothing logged yet</span>
                 )}
@@ -146,7 +182,7 @@ function Trellis({ trackers, day, leaves, onLog, onOpen }: TrellisProps): React.
                   goal={tracker.goal}
                   better={tracker.better}
                   reached={reached(tracker)}
-                  unit={tracker.unit}
+                  format={(value) => showValue(value, tracker)}
                   leaves={leaves}
                   width={260}
                   height={84}
@@ -209,28 +245,53 @@ function SettingsFields({
   onBetter: (better: Better) => void
   onGoal: (goal: string) => void
 }): React.JSX.Element {
+  const time = isTime(unit)
   return (
     <div className="tracker-settings">
-      <label>
-        <span>Measured in</span>
-        <input
-          value={unit}
-          onChange={(event) => onUnit(event.target.value)}
-          placeholder="kg, hours, pages… (optional)"
-        />
-      </label>
+      <div className="tracker-better" role="radiogroup" aria-label="What it measures">
+        {[false, true].map((kind) => (
+          <button
+            key={String(kind)}
+            type="button"
+            role="radio"
+            aria-checked={time === kind}
+            className={time === kind ? 'selected' : undefined}
+            onClick={() => kind !== time && onUnit(kind ? 'time' : '')}
+          >
+            {kind ? 'A length of time' : 'A number'}
+          </button>
+        ))}
+      </div>
+      {!time && (
+        <label>
+          <span>Measured in</span>
+          <input
+            value={unit}
+            onChange={(event) => onUnit(event.target.value)}
+            placeholder="kg, pages, steps… (optional)"
+          />
+        </label>
+      )}
       <BetterPicker value={better} onChange={onBetter} />
       <label>
         <span>Goal</span>
         <input
-          inputMode="decimal"
+          inputMode={time ? 'text' : 'decimal'}
           value={goal}
           onChange={(event) => onGoal(event.target.value)}
-          placeholder="None (optional)"
+          placeholder={time ? 'None, or like 2h 30m (optional)' : 'None (optional)'}
         />
       </label>
     </div>
   )
+}
+
+// What's wrong with a goal as typed, if anything.
+function goalProblem(goal: string, unit: string): string | null {
+  if (goal.trim() === '' || readValue(goal, isTime(unit)) !== undefined) return null
+  return isTime(unit)
+    ? 'The goal needs to be a length of time, like 2h 30m or 2:30.'
+    : 'The goal needs to be a number.'
 }
 
 interface NewTrackerProps {
@@ -244,8 +305,8 @@ export function NewTracker({ onCreate, onCancel }: NewTrackerProps): React.JSX.E
   const [better, setBetter] = useState<Better>('up')
   const [goal, setGoal] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const goalValue = readNumber(goal)
-  const goalBad = goal.trim() !== '' && goalValue === undefined
+  const goalValue = readValue(goal, isTime(unit))
+  const goalBad = goalProblem(goal, unit)
   return (
     <form
       className="greenhouse-planting"
@@ -282,13 +343,13 @@ export function NewTracker({ onCreate, onCancel }: NewTrackerProps): React.JSX.E
         onBetter={setBetter}
         onGoal={setGoal}
       />
-      {goalBad && <p className="plant-error">The goal needs to be a number.</p>}
+      {goalBad && <p className="plant-error">{goalBad}</p>}
       {error && <p className="plant-error">{error}</p>}
       <div className="greenhouse-planting-buttons">
         <button type="button" className="plant-kind" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" className="plant-submit" disabled={!name.trim() || goalBad}>
+        <button type="submit" className="plant-submit" disabled={!name.trim() || goalBad !== null}>
           Start tracking
         </button>
       </div>
@@ -324,9 +385,15 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
   const [logDay, setLogDay] = useState(day)
   const [unit, setUnit] = useState(tracker.unit)
   const [better, setBetter] = useState(tracker.better)
-  const [goal, setGoal] = useState(tracker.goal === undefined ? '' : formatNumber(tracker.goal))
-  const goalValue = readNumber(goal)
-  const goalBad = goal.trim() !== '' && goalValue === undefined
+  const [goal, setGoal] = useState(
+    tracker.goal === undefined
+      ? ''
+      : tracker.time
+        ? formatTime(tracker.goal)
+        : formatNumber(tracker.goal)
+  )
+  const goalValue = readValue(goal, isTime(unit))
+  const goalBad = goalProblem(goal, unit)
   const changed =
     unit.trim() !== tracker.unit || better !== tracker.better || goalValue !== tracker.goal
 
@@ -357,7 +424,7 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
             <h2>{tracker.name}</h2>
             <p>
               {latest
-                ? `${withUnit(latest.value, tracker.unit)} on ${shortDate(latest.day)}`
+                ? `${showValue(latest.value, tracker)} on ${shortDate(latest.day)}`
                 : 'Nothing logged yet'}
             </p>
             <p className="tracker-detail">
@@ -390,7 +457,7 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
           goal={tracker.goal}
           better={tracker.better}
           reached={reached(tracker)}
-          unit={tracker.unit}
+          format={(value) => showValue(value, tracker)}
           leaves={leaves}
           width={640}
           height={260}
@@ -400,15 +467,15 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
           <dl className="tracker-stats">
             <div>
               <dt>Lowest</dt>
-              <dd>{withUnit(stats.low, tracker.unit)}</dd>
+              <dd>{showValue(stats.low, tracker)}</dd>
             </div>
             <div>
               <dt>Highest</dt>
-              <dd>{withUnit(stats.high, tracker.unit)}</dd>
+              <dd>{showValue(stats.high, tracker)}</dd>
             </div>
             <div>
               <dt>Average</dt>
-              <dd>{withUnit(stats.average, tracker.unit)}</dd>
+              <dd>{showValue(stats.average, tracker)}</dd>
             </div>
           </dl>
         )}
@@ -439,7 +506,7 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
           onBetter={setBetter}
           onGoal={setGoal}
         />
-        {goalBad && <p className="plant-error">The goal needs to be a number.</p>}
+        {goalBad && <p className="plant-error">{goalBad}</p>}
 
         {tracker.entries.length > 0 && (
           <>
@@ -449,17 +516,23 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
                 <li key={entry.day}>
                   <span>{shortDate(entry.day)}</span>
                   <input
-                    inputMode="decimal"
-                    defaultValue={formatNumber(entry.value)}
-                    aria-label={`${shortDate(entry.day)}${tracker.unit ? ` in ${tracker.unit}` : ''}`}
+                    inputMode={tracker.time ? 'text' : 'decimal'}
+                    defaultValue={
+                      tracker.time ? writeValue(entry.value, true) : formatNumber(entry.value)
+                    }
+                    aria-label={`${shortDate(entry.day)}${tracker.unit && !tracker.time ? ` in ${tracker.unit}` : ''}`}
+                    title={tracker.time ? 'Hours:minutes, or like 2h 30m' : undefined}
                     onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
                     onBlur={(event) => {
-                      const value = readNumber(event.target.value)
-                      if (value === undefined) event.target.value = formatNumber(entry.value)
-                      else if (value !== entry.value) onLog(entry.day, value)
+                      const value = readValue(event.target.value, tracker.time)
+                      if (value === undefined) {
+                        event.target.value = tracker.time
+                          ? writeValue(entry.value, true)
+                          : formatNumber(entry.value)
+                      } else if (value !== entry.value) onLog(entry.day, value)
                     }}
                   />
-                  <span className="tracker-entry-unit">{tracker.unit}</span>
+                  <span className="tracker-entry-unit">{tracker.time ? '' : tracker.unit}</span>
                   <button
                     className="tracker-remove"
                     onClick={() => onRemove(entry.day)}
@@ -480,7 +553,7 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
           </button>
           <button
             className="plant-submit"
-            disabled={!changed || goalBad}
+            disabled={!changed || goalBad !== null}
             onClick={() =>
               onSettings({
                 unit,

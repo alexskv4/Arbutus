@@ -2678,6 +2678,21 @@ html.retiling::view-transition-new(root) {
   border-color: var(--plot-border-hover);
 }
 
+/* A time to log: hours and minutes, each in its own box with its letter after. */
+.tracker-time {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ev-c-text-3);
+}
+
+.tracker-time input {
+  flex: 1;
+  width: 0;
+}
+
 .tracker-step {
   flex: 0 0 40px;
   min-height: 40px;

@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { daysBetween, shortDate, type Day } from '../greenhouse/dates'
-import { formatNumber, type Better, type Entry } from '../greenhouse/trackers'
+import type { Better, Entry } from '../greenhouse/trackers'
 import type { LeafStyle } from '../plants'
 import { fmt } from '../plants/geometry'
 import { Blossom, Leaf } from '../plants/shapes'
@@ -20,7 +20,8 @@ interface TrackerVineProps {
   goal?: number
   better: Better
   reached: boolean
-  unit: string
+  // A value as shown, with its unit ("72.4 kg", "2h 45m").
+  format: (value: number) => string
   leaves: LeafStyle
   width: number
   height: number
@@ -91,7 +92,7 @@ function TrackerVine(props: TrackerVineProps): React.JSX.Element {
     goal,
     better,
     reached,
-    unit,
+    format,
     leaves,
     width,
     height,
@@ -134,7 +135,7 @@ function TrackerVine(props: TrackerVineProps): React.JSX.Element {
       aria-label={
         entries.length === 0
           ? 'Nothing logged yet'
-          : `From ${formatNumber(entries[0].value)} to ${formatNumber(entries.at(-1)!.value)} ${unit}`
+          : `From ${format(entries[0].value)} to ${format(entries.at(-1)!.value)}`
       }
     >
       <defs>
@@ -156,11 +157,20 @@ function TrackerVine(props: TrackerVineProps): React.JSX.Element {
       </g>
       {axes && (
         <g className="tracker-axes">
-          {[high - margin, low + margin].map((value, i) => (
-            <text key={i} x={pad.left - 6} y={y(value)} textAnchor="end" dominantBaseline="middle">
-              {formatNumber(value)}
-            </text>
-          ))}
+          {[high - margin, low + margin]
+            // The goal's own label wins where they'd overlap.
+            .filter((value) => goal === undefined || Math.abs(y(value) - y(goal)) >= 13)
+            .map((value, i) => (
+              <text
+                key={i}
+                x={pad.left - 6}
+                y={y(value)}
+                textAnchor="end"
+                dominantBaseline="middle"
+              >
+                {format(value)}
+              </text>
+            ))}
           <text x={pad.left} y={height - 6}>
             {dayLabel(from, from, to)}
           </text>
@@ -174,7 +184,7 @@ function TrackerVine(props: TrackerVineProps): React.JSX.Element {
           <line x1={pad.left} y1={y(goal)} x2={pad.left + plot.width} y2={y(goal)} />
           {axes && (
             <text x={pad.left - 6} y={y(goal)} textAnchor="end" dominantBaseline="middle">
-              {formatNumber(goal)}
+              {format(goal)}
             </text>
           )}
         </g>
@@ -235,7 +245,7 @@ function TrackerVine(props: TrackerVineProps): React.JSX.Element {
             </g>
           )}
           <title>
-            {`Goal: ${formatNumber(goal)} ${unit}${reached ? ' (reached)' : ''}, ${better === 'up' ? 'higher' : 'lower'} is better`}
+            {`Goal: ${format(goal)}${reached ? ' (reached)' : ''}, ${better === 'up' ? 'higher' : 'lower'} is better`}
           </title>
         </g>
       )}
@@ -243,7 +253,7 @@ function TrackerVine(props: TrackerVineProps): React.JSX.Element {
         entries.map((entry, i) => (
           // What each day was, on hover.
           <circle key={entry.day} className="tracker-point" cx={points[i].x} cy={points[i].y} r={6}>
-            <title>{`${shortDate(entry.day)}: ${formatNumber(entry.value)} ${unit}`}</title>
+            <title>{`${shortDate(entry.day)}: ${format(entry.value)}`}</title>
           </circle>
         ))}
     </svg>
