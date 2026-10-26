@@ -185,9 +185,18 @@ function App(): React.JSX.Element {
     }
   }
 
+  // Out of the greenhouse, as its button does: back to wherever you came from.
+  const inGreenhouse = !note && folder === GREENHOUSE
+  const leaveGreenhouse = (): void => {
+    if (history.at > 0) travel(-1)
+    else goToFolder('')
+  }
+
   // Up a level, as the ↑ button: from a tree or board to its plot, from a plot to
-  // the one around it. Nothing at the top of the garden.
+  // the one around it. Nothing at the top of the garden. From the greenhouse, back
+  // to where you came from, like its button.
   const goUp = (): void => {
+    if (inGreenhouse) return leaveGreenhouse()
     const path = note?.path ?? folder
     if (path) goToFolder(path.split('/').slice(0, -1).join('/'))
   }
@@ -196,7 +205,8 @@ function App(): React.JSX.Element {
     goUpRef.current = goUp
   })
 
-  // Escape goes up a level, unless it has something nearer to do: closing a dialog,
+  // Escape goes up a level (out of the greenhouse, back where you were), unless it
+  // has something nearer to do: closing a dialog,
   // menu or panel, leaving a text box, or whatever the board or editor used it for.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -308,13 +318,8 @@ function App(): React.JSX.Element {
           onToggleSidebar={toggleSidebar}
           // The greenhouse plants habits its own way.
           onPlant={note || folder === GREENHOUSE ? undefined : plant}
-          inGreenhouse={!note && folder === GREENHOUSE}
-          onGreenhouse={() => {
-            // A toggle: out of the greenhouse goes back to wherever you came from.
-            if (note || folder !== GREENHOUSE) goToFolder(GREENHOUSE)
-            else if (history.at > 0) travel(-1)
-            else goToFolder('')
-          }}
+          inGreenhouse={inGreenhouse}
+          onGreenhouse={() => (inGreenhouse ? leaveGreenhouse() : goToFolder(GREENHOUSE))}
           onOpenSettings={() => setSettingsOpen(true)}
           onBack={history.at > 0 ? () => travel(-1) : undefined}
           onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}
