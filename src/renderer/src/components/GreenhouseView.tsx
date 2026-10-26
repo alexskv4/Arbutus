@@ -583,6 +583,15 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
             save(openTracker.path, withSettings(texts[openTracker.path], settings))
           }
           onOpenNote={() => onOpen(openTracker.path)}
+          onDelete={async () => {
+            setOpen(null)
+            try {
+              await window.api.trash(openTracker.path)
+            } catch (error) {
+              setNotice(messageOf(error))
+            }
+            await onPlanted()
+          }}
           onClose={() => setOpen(null)}
         />
       )}

@@ -5,6 +5,7 @@ import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName, seedVariant } from '../files'
 import { GREENHOUSE } from '../greenhouse/habits'
+import ConfirmDialog from './ConfirmDialog'
 import {
   COBBLE_TILE,
   COBBLES,
@@ -838,49 +839,20 @@ interface ConfirmTrashProps {
   onConfirm: () => void
 }
 
-// "Are you sure?" for a plot that still has things in it. Cancel has focus, so an
-// accidental Enter is safe; Escape or a click outside cancels too.
+// "Are you sure?" for a plot that still has things in it.
 function ConfirmTrash({ confirming, onCancel, onConfirm }: ConfirmTrashProps): React.JSX.Element {
   const { name, plants, plots } = confirming
   const contents = [plants && plural(plants, 'plant'), plots && plural(plots, 'plot')]
     .filter(Boolean)
     .join(' and ')
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
-
   return (
-    <div
-      className="settings-backdrop"
-      onPointerDown={(event) => event.target === event.currentTarget && onCancel()}
-    >
-      <div
-        className="dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-trash-title"
-        aria-describedby="confirm-trash-message"
-      >
-        <h2 id="confirm-trash-title">Move “{name}” to the Recycle Bin?</h2>
-        <p id="confirm-trash-message">
-          There {plants + plots === 1 ? 'is' : 'are'} {contents} in it. You can restore it from the
-          Recycle Bin later.
-        </p>
-        <div className="dialog-buttons">
-          <button className="dialog-button" onClick={onCancel} autoFocus>
-            Cancel
-          </button>
-          <button className="dialog-button danger" onClick={onConfirm}>
-            Move to Recycle Bin
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={`Move “${name}” to the Recycle Bin?`}
+      message={`There ${plants + plots === 1 ? 'is' : 'are'} ${contents} in it. You can restore it from the Recycle Bin later.`}
+      confirm="Move to Recycle Bin"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   )
 }
 

@@ -21,6 +21,7 @@ import {
 } from '../greenhouse/trackers'
 import type { LeafStyle } from '../plants'
 import { messageOf } from '../errors'
+import ConfirmDialog from './ConfirmDialog'
 import TrackerVine from './TrackerVine'
 
 // The greenhouse's trellis: trackers (trackers.ts), each a vine climbing with the
@@ -373,15 +374,19 @@ interface TrackerDetailsProps {
   onRemove: (day: Day) => void
   onSettings: (settings: TrackerSettings) => void
   onOpenNote: () => void
+  // Throws the tracker away (to the Recycle Bin), once confirmed.
+  onDelete: () => void
   onClose: () => void
 }
 
 // A tracker up close: the vine over a week, month, year or all time; the lowest,
-// highest and average; logging any day (a missed one, say); its settings; and
-// every entry, to correct or take out.
+// highest and average; logging any day (a missed one, say); its settings; every
+// entry, to correct or take out; and, tucked away, deleting it.
 export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
-  const { tracker, day, leaves, onLog, onRemove, onSettings, onOpenNote, onClose } = props
+  const { tracker, day, leaves, onLog, onRemove, onSettings, onOpenNote, onDelete, onClose } = props
   const [range, setRange] = useState(1)
+  // Asking "are you sure?" about deleting it.
+  const [deleting, setDeleting] = useState(false)
   const [logDay, setLogDay] = useState(day)
   const [unit, setUnit] = useState(tracker.unit)
   const [better, setBetter] = useState(tracker.better)
@@ -397,14 +402,16 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
   const changed =
     unit.trim() !== tracker.unit || better !== tracker.better || goalValue !== tracker.goal
 
-  // Escape closes it, wherever the focus is.
+  // Escape closes it, wherever the focus is (only the "are you sure?" over it, if
+  // that's showing).
   useEffect(() => {
+    if (deleting) return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, deleting])
 
   const first = tracker.entries[0]?.day ?? day
   const from = RANGES[range].days ? addDays(day, -(RANGES[range].days - 1)) : first
@@ -548,6 +555,11 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
         )}
 
         <footer className="greenhouse-planting-buttons">
+          {/* Off to one side, and asked about first: it's rare, and takes every day
+              logged with it. */}
+          <button className="dialog-button danger tracker-delete" onClick={() => setDeleting(true)}>
+            Delete tracker
+          </button>
           <button className="plant-kind" onClick={onOpenNote}>
             Open its note
           </button>
@@ -566,6 +578,20 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
           </button>
         </footer>
       </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete “${tracker.name}”?`}
+          message={`${
+            tracker.entries.length === 0
+              ? 'Nothing has been logged in it yet.'
+              : `It has ${tracker.entries.length} ${tracker.entries.length === 1 ? 'day' : 'days'} logged.`
+          } Its note goes to the Recycle Bin, so you can restore it from there later.`}
+          confirm="Move to Recycle Bin"
+          onCancel={() => setDeleting(false)}
+          onConfirm={onDelete}
+        />
+      )}
     </div>
   )
 }

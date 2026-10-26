@@ -2835,6 +2835,16 @@ html.retiling::view-transition-new(root) {
   color: var(--ev-c-text-3);
 }
 
+/* The buttons along the bottom of a tracker's details, with room above them. */
+.tracker-details > .greenhouse-planting-buttons {
+  margin-top: 24px;
+}
+
+/* Deleting a tracker: off on the left, away from the buttons used every day. */
+.greenhouse-planting-buttons .tracker-delete {
+  margin-right: auto;
+}
+
 .tracker-remove {
   min-height: 32px;
   border-radius: 4px;
