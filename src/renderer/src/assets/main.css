@@ -1705,6 +1705,45 @@ html.retiling::view-transition-new(root) {
   opacity: 0.7;
 }
 
+/* Typeset maths (editor/math.ts, and cards): in the text's own colour, a touch
+   larger, as maths fonts run small. Equations are centred, and scroll sideways
+   rather than spill out if they're wide. */
+.katex {
+  font-size: 1.08em;
+}
+
+.cm-math.display,
+.card-markdown .katex-display {
+  margin: 0.4em 0;
+  padding: 0.2em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.cm-math.display .katex-display {
+  margin: 0;
+}
+
+/* Under an equation being edited: how it'll look. */
+.cm-math.underneath {
+  margin-top: 0.2em;
+  border-left: 2px solid var(--md-mark);
+  opacity: 0.85;
+}
+
+/* The LaTeX itself, while it's being edited. */
+.cm-math-source,
+.cm-math-source-line {
+  color: var(--md-code);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.cm-math.broken {
+  color: var(--error-text);
+}
+
 .card-markdown blockquote {
   padding-left: 0.8em;
   border-left: 2px solid var(--md-mark);

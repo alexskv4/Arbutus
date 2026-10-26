@@ -10,6 +10,7 @@ import type { Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { today } from '../greenhouse/dates'
 import { insertImages } from './images'
+import { inMath } from './latexHelp'
 import { taskDialog } from './tasks'
 
 // The slash menu: type "/" at the start of a line or after a space, pick a command,
@@ -70,6 +71,8 @@ function commands(notePath: string): Command[] {
       insert: '```${language}\n${}\n```',
       block: true
     },
+    { label: 'Equation', detail: '$$', type: 'math', insert: '$$\n${}\n$$', block: true },
+    { label: 'Inline maths', detail: '$', type: 'math', insert: '$${}$' },
     { label: 'Divider', detail: '---', type: 'divider', insert: '---\n${}', block: true },
     {
       label: 'Table',
@@ -148,7 +151,8 @@ export function slashCommands(notePath: string): Extension {
   const source = (context: CompletionContext): CompletionResult | null => {
     // A "/" at the start of the line or after a space, then the filter text.
     const typed = context.matchBefore(/(?:^|\s)\/\w*$/)
-    if (!typed) return null
+    // In maths a / is just a slash ("a / b").
+    if (!typed || inMath(context.state, context.pos)) return null
     const slash = typed.text.lastIndexOf('/')
     return { from: typed.from + slash + 1, options, validFor: /^\w*$/ }
   }

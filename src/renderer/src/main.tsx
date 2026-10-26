@@ -1,3 +1,5 @@
+// KaTeX's own look for typeset maths (and its fonts, bundled), then ours over it.
+import 'katex/dist/katex.min.css'
 import './assets/main.css'
 
 import { StrictMode } from 'react'

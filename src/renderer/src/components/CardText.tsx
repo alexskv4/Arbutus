@@ -3,11 +3,20 @@ import CodeMirror from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorView, keymap, tooltips } from '@codemirror/view'
 import Markdown, { type Components } from 'react-markdown'
+import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
 import { formatting } from '../editor/formatting'
 import { imageUrl, images } from '../editor/images'
 import { followLink, gardenFacet, linkTarget, links, type GardenAccess } from '../editor/links'
+import { latexHelp } from '../editor/latexHelp'
+import { math } from '../editor/math'
+import { markMath } from '../editor/mathSyntax'
 import { preview } from '../editor/preview'
+
+// Maths in cards is typeset as in notes (editor/math.ts): mistakes in the
+// theme's error colour, not thrown.
+const KATEX_OPTIONS = { throwOnError: false, errorColor: 'var(--error-text)' }
 import { slashCommands } from '../editor/slash'
 import { tasks } from '../editor/tasks'
 import { editorTheme } from '../editor/theme'
@@ -98,8 +107,12 @@ export function CardMarkdown({
   return useMemo(
     () => (
       <div className="card-markdown">
-        <Markdown remarkPlugins={[remarkGfm]} components={components}>
-          {text}
+        <Markdown
+          remarkPlugins={[remarkGfm, remarkMath]}
+          rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
+          components={components}
+        >
+          {markMath(text)}
         </Markdown>
       </div>
     ),
@@ -137,6 +150,8 @@ export function CardTextEditor({
       editorTheme,
       formatting,
       preview,
+      math,
+      latexHelp,
       tasks,
       gardenFacet.of(initialGarden),
       links(boardPath),

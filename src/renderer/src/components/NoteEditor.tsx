@@ -6,6 +6,8 @@ import { EditorView } from '@codemirror/view'
 import { formatting } from '../editor/formatting'
 import { images } from '../editor/images'
 import { gardenFacet, links, type GardenAccess } from '../editor/links'
+import { latexHelp } from '../editor/latexHelp'
+import { math } from '../editor/math'
 import { preview } from '../editor/preview'
 import { slashCommands } from '../editor/slash'
 import { taskDialog, tasks } from '../editor/tasks'
@@ -43,6 +45,8 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
       editorTheme,
       formatting,
       preview,
+      math,
+      latexHelp,
       tasks,
       taskDialog.of((view, line) => setEditingTask({ line, text: view.state.doc.line(line).text })),
       gardenSlot.of(gardenFacet.of(initialGarden)),

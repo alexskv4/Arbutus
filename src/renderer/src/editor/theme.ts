@@ -89,6 +89,23 @@ const look = EditorView.theme(
     '.cm-completionIcon-callout::after': { content: '"!"' },
     '.cm-completionIcon-toggle::after': { content: '"▸"' },
     '.cm-completionIcon-code::after': { content: '"{ }"' },
+    '.cm-completionIcon-math::after': { content: '"∑"' },
+    // LaTeX commands (latexHelp.ts): the typeset symbol stands in for the icon,
+    // the command itself in the code font.
+    '.cm-completionIcon-latex': { display: 'none' },
+    '.cm-completionLatex': {
+      flex: '0 0 3.2em',
+      marginRight: '0.6em',
+      overflow: 'hidden',
+      color: 'var(--editor-text)',
+      textAlign: 'center',
+      whiteSpace: 'nowrap'
+    },
+    '.cm-completionLatex .katex': { fontSize: '1.05em' },
+    '.cm-completionLatex ~ .cm-completionLabel': {
+      fontFamily: 'ui-monospace, Consolas, monospace',
+      fontSize: '0.92em'
+    },
     '.cm-completionIcon-divider::after': { content: '"—"' },
     '.cm-completionIcon-table::after': { content: '"▦"' },
     '.cm-completionIcon-image::after': { content: '"▣"' },
