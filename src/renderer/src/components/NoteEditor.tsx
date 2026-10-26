@@ -3,6 +3,8 @@ import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { blocks } from '../editor/blocks'
+import { calloutHelp } from '../editor/calloutHelp'
 import { formatting } from '../editor/formatting'
 import { images } from '../editor/images'
 import { gardenFacet, links, type GardenAccess } from '../editor/links'
@@ -45,6 +47,8 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
       editorTheme,
       formatting,
       preview,
+      blocks,
+      calloutHelp,
       math,
       latexHelp,
       tasks,

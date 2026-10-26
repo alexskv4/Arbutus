@@ -89,6 +89,19 @@
   --md-mark: rgba(244, 166, 192, 0.45);
   --md-code: #f0bcd2;
   --md-quote: rgba(248, 222, 232, 0.72);
+  /* Callouts in blossom season's colours: wisteria, mist, cherry pink, young
+     leaves, lantern gold, persimmon, camellia red, plum and bark. */
+  --callout-note: #b9a7e6;
+  --callout-abstract: #a9c8d9;
+  --callout-tip: #f4a6c0;
+  --callout-success: #a8d9a0;
+  --callout-question: #ffd38a;
+  --callout-warning: #f5a27a;
+  --callout-danger: #ff7f8a;
+  --callout-example: #d8a6e6;
+  --callout-quote: #c9a7b5;
+  --code-block-background: #2e1f29;
+  --quote-bar: #c493a5;
   /* Task checkboxes: ticked with a pink seal, like a hanko stamp. */
   --task-border: #a07a8e;
   --task-border-hover: #f7c6d6;

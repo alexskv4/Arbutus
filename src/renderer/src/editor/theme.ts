@@ -93,6 +93,24 @@ const look = EditorView.theme(
     // LaTeX commands (latexHelp.ts): the typeset symbol stands in for the icon,
     // the command itself in the code font.
     '.cm-completionIcon-latex': { display: 'none' },
+    // Callout kinds (calloutHelp.ts): the kind's icon on a chip in its colour.
+    '.cm-completionIcon-callout-kind': { display: 'none' },
+    '.cm-completionCallout': {
+      flex: '0 0 1.6em',
+      height: '1.6em',
+      marginRight: '0.6em',
+      borderRadius: '4px',
+      background: 'color-mix(in srgb, var(--callout) 22%, transparent)',
+      color: 'var(--callout)',
+      fontWeight: '700',
+      lineHeight: '1.6em',
+      textAlign: 'center'
+    },
+    // Something written that isn't understood (a callout kind there isn't).
+    '.cm-lint-unknown': {
+      textDecoration: 'underline wavy var(--error-text)',
+      textUnderlineOffset: '3px'
+    },
     '.cm-completionLatex': {
       flex: '0 0 3.2em',
       marginRight: '0.6em',
@@ -134,7 +152,8 @@ const markdownColours = HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: 'line-through' },
   { tag: [tags.link, tags.url], color: 'var(--md-link)' },
   { tag: tags.monospace, color: 'var(--md-code)', fontFamily: 'ui-monospace, Consolas, monospace' },
-  { tag: tags.quote, color: 'var(--md-quote)', fontStyle: 'italic' },
+  // Quotes are styled by line (blocks.ts, main.css: .cm-quote), so callouts,
+  // which are quotes too, can look like themselves.
   // The markup itself: # * > ` [ ] and list bullets.
   { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: 'var(--md-mark)' }
 ])

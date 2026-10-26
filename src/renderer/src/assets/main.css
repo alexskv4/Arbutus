@@ -125,6 +125,19 @@
   --md-mark: var(--ev-c-text-3);
   --md-code: #d7ba7d;
   --md-quote: var(--ev-c-text-2);
+  /* Blocks (editor/blocks.ts, and cards): code blocks' ground, the bar down a quote,
+     and each kind of callout's colour (editor/callouts.ts). */
+  --code-block-background: var(--color-background-mute);
+  --quote-bar: var(--md-mark);
+  --callout-note: #6fa8f0;
+  --callout-abstract: #4fc3c9;
+  --callout-tip: #4fc3c9;
+  --callout-success: #6cc28a;
+  --callout-question: #e0b04a;
+  --callout-warning: #e8964a;
+  --callout-danger: #e46a6a;
+  --callout-example: #a98be6;
+  --callout-quote: #9aa0a6;
 
   --note-image-max-height: 60vh;
   --note-image-radius: 6px;
@@ -1742,6 +1755,232 @@ html.retiling::view-transition-new(root) {
 
 .cm-math.broken {
   color: var(--error-text);
+}
+
+/* Blocks drawn as they read (editor/blocks.ts), and the same in cards. */
+
+/* Each kind of callout's colour. */
+.cm-callout-note,
+.cm-callout-info,
+.cm-callout-todo,
+.callout-note,
+.callout-info,
+.callout-todo {
+  --callout: var(--callout-note);
+}
+
+.cm-callout-abstract,
+.callout-abstract {
+  --callout: var(--callout-abstract);
+}
+
+.cm-callout-tip,
+.callout-tip {
+  --callout: var(--callout-tip);
+}
+
+.cm-callout-success,
+.callout-success {
+  --callout: var(--callout-success);
+}
+
+.cm-callout-question,
+.callout-question {
+  --callout: var(--callout-question);
+}
+
+.cm-callout-warning,
+.callout-warning {
+  --callout: var(--callout-warning);
+}
+
+.cm-callout-failure,
+.cm-callout-danger,
+.cm-callout-bug,
+.callout-failure,
+.callout-danger,
+.callout-bug {
+  --callout: var(--callout-danger);
+}
+
+.cm-callout-example,
+.callout-example {
+  --callout: var(--callout-example);
+}
+
+.cm-callout-quote,
+.callout-quote {
+  --callout: var(--callout-quote);
+}
+
+/* A quote: a bar down its side. */
+.cm-line.cm-quote {
+  padding-left: 14px;
+  border-left: 3px solid var(--quote-bar);
+  color: var(--md-quote);
+  font-style: italic;
+}
+
+/* A callout: a box tinted its colour, edged down the side, its title in it. */
+.cm-line.cm-callout {
+  padding: 0 14px;
+  border-left: 3px solid var(--callout);
+  background: color-mix(in srgb, var(--callout) 10%, transparent);
+}
+
+.cm-line.cm-callout.first {
+  padding-top: 6px;
+  border-top-right-radius: var(--panel-radius);
+  color: var(--callout);
+  font-weight: 600;
+}
+
+.cm-line.cm-callout.last {
+  padding-bottom: 6px;
+  border-bottom-right-radius: var(--panel-radius);
+}
+
+.cm-callout-icon {
+  display: inline-block;
+  width: 1.3em;
+  margin-right: 0.4em;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The header of anything that folds, and its arrow. */
+.cm-fold-header[role='button'] {
+  cursor: pointer;
+}
+
+.cm-fold-arrow {
+  display: inline-block;
+  width: 1em;
+  margin-right: 0.2em;
+  font-weight: 700;
+  text-align: center;
+  transition: transform var(--hover-duration);
+}
+
+.cm-fold-arrow.open {
+  transform: rotate(90deg);
+}
+
+/* A toggle: its title on a line of its own, what's in it indented under a line. */
+.cm-details-header {
+  display: block;
+  padding: 2px 6px;
+  font-weight: 600;
+}
+
+.cm-line.cm-details-body {
+  margin-left: 10px;
+  padding-left: 16px;
+  border-left: 2px solid var(--panel-border);
+}
+
+/* A code block: one box, the ``` lines tucked in, the language faint. */
+.cm-line.cm-codeblock {
+  padding: 0 14px;
+  background: var(--code-block-background);
+}
+
+.cm-line.cm-codeblock.first {
+  padding-top: 4px;
+  border-radius: var(--panel-radius) var(--panel-radius) 0 0;
+}
+
+.cm-line.cm-codeblock.last {
+  padding-bottom: 4px;
+  border-radius: 0 0 var(--panel-radius) var(--panel-radius);
+}
+
+.cm-code-info {
+  color: var(--ev-c-text-3);
+  font-size: 0.85em;
+}
+
+.cm-rule {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  border-top: 1px solid var(--panel-border);
+}
+
+.cm-bullet {
+  display: inline-block;
+  min-width: 0.6em;
+  color: var(--md-mark);
+  text-align: center;
+}
+
+/* A table, drawn. */
+.cm-table {
+  padding: 4px 0;
+  overflow-x: auto;
+}
+
+.cm-table table,
+.card-markdown table {
+  border-collapse: collapse;
+}
+
+.cm-table :is(th, td) {
+  padding: 4px 12px;
+  border: 1px solid var(--panel-border);
+}
+
+.cm-table th {
+  background: var(--code-block-background);
+  font-weight: 600;
+}
+
+.cm-table code {
+  color: var(--md-code);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+/* Callouts and toggles in cards (editor/cardBlocks.ts). */
+.card-markdown .callout {
+  margin: 0 0 0.6em;
+  padding: 6px 12px;
+  border-left: 3px solid var(--callout);
+  border-radius: 0 var(--panel-radius) var(--panel-radius) 0;
+  background: color-mix(in srgb, var(--callout) 10%, transparent);
+}
+
+.card-markdown .callout > :last-child {
+  margin-bottom: 0;
+}
+
+.card-markdown .callout-title {
+  margin-bottom: 0.2em;
+  color: var(--callout);
+  font-weight: 600;
+}
+
+.card-markdown .callout-title::before {
+  content: attr(data-icon);
+  display: inline-block;
+  width: 1.3em;
+  margin-right: 0.4em;
+  font-weight: 700;
+  text-align: center;
+}
+
+.card-markdown details {
+  margin: 0 0 0.6em;
+}
+
+.card-markdown summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.card-markdown details:not(.callout) > :not(summary) {
+  margin-left: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--panel-border);
 }
 
 .card-markdown blockquote {

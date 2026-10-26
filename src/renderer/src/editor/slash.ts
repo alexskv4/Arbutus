@@ -54,7 +54,8 @@ function commands(notePath: string): Command[] {
       label: 'Callout',
       detail: '> [!note]',
       type: 'callout',
-      insert: '> [!${note}]\n> ${}',
+      // The kind (calloutHelp.ts lists them), a title if wanted, then what's in it.
+      insert: '> [!${note}] ${}\n> ${}',
       block: true
     },
     {

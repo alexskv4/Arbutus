@@ -6,6 +6,9 @@ import Markdown, { type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { blocks } from '../editor/blocks'
+import { calloutHelp } from '../editor/calloutHelp'
+import { remarkBlocks } from '../editor/cardBlocks'
 import { formatting } from '../editor/formatting'
 import { imageUrl, images } from '../editor/images'
 import { followLink, gardenFacet, linkTarget, links, type GardenAccess } from '../editor/links'
@@ -108,7 +111,7 @@ export function CardMarkdown({
     () => (
       <div className="card-markdown">
         <Markdown
-          remarkPlugins={[remarkGfm, remarkMath]}
+          remarkPlugins={[remarkGfm, remarkMath, remarkBlocks]}
           rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
           components={components}
         >
@@ -150,6 +153,8 @@ export function CardTextEditor({
       editorTheme,
       formatting,
       preview,
+      blocks,
+      calloutHelp,
       math,
       latexHelp,
       tasks,
