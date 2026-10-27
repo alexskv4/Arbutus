@@ -11,6 +11,7 @@ import {
 } from '@codemirror/view'
 import type { TreeNode } from '../../../shared/types'
 import { seedName } from '../files'
+import { cursorMoved } from './pointer'
 
 // Links shown as links: "[text](url)" reads as just the underlined text, until the
 // cursor moves into it and the markdown comes back for editing. Bare URLs are
@@ -237,9 +238,10 @@ function followLinks(notePath: string): Extension {
       update(update: ViewUpdate): void {
         // Also when the garden changes, so a link stops looking broken as soon as
         // what it points to exists.
+        // Not mid-click (pointer.ts): a link opens out once it's let go.
         if (
           update.docChanged ||
-          update.selectionSet ||
+          cursorMoved(update) ||
           update.viewportChanged ||
           gardenOf(update.startState) !== gardenOf(update.state) ||
           syntaxTree(update.startState) !== syntaxTree(update.state)

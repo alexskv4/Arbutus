@@ -7,6 +7,7 @@ import {
   type EditorView,
   type ViewUpdate
 } from '@codemirror/view'
+import { cursorMoved, pressing } from './pointer'
 
 // Markdown shown as it reads: bold is just bold, without the ** round it, and the
 // same for italic, strikethrough, inline code, and the #s before a heading. The
@@ -70,11 +71,12 @@ export const preview: Extension = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate): void {
+      // Not mid-click (pointer.ts): the marks come back once it's let go.
       if (
         update.docChanged ||
-        update.selectionSet ||
+        cursorMoved(update) ||
         update.viewportChanged ||
-        update.focusChanged ||
+        (update.focusChanged && !pressing(update.state)) ||
         syntaxTree(update.startState) !== syntaxTree(update.state)
       ) {
         this.decorations = decorate(update.view)

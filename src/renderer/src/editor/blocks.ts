@@ -10,6 +10,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { calloutHead, calloutKind } from './callouts'
+import { pressing, released } from './pointer'
 
 // Blocks drawn as they read, like the inline formatting in preview.ts: quotes with
 // a bar down the side; callouts (callouts.ts) as tinted boxes with an icon and
@@ -162,6 +163,19 @@ const cells = (line: string): string[] =>
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim())
 
+// Where the text of cell `n` starts in a table's line (past its | and spaces).
+function cellStart(line: string, n: number): number {
+  let at = line.search(/\S/)
+  if (line[at] === '|') at++
+  for (let cell = 0; cell < n; cell++) {
+    const pipe = line.slice(at).search(/(?<!\\)\|/)
+    if (pipe < 0) break
+    at += pipe + 1
+  }
+  while (line[at] === ' ') at++
+  return Math.min(at, line.length)
+}
+
 class TableWidget extends WidgetType {
   constructor(readonly source: string) {
     super()
@@ -171,36 +185,55 @@ class TableWidget extends WidgetType {
     return other.source === this.source
   }
 
-  toDOM(): HTMLElement {
-    const [head, rule, ...rows] = this.source.split('\n')
+  toDOM(view: EditorView): HTMLElement {
+    const lines = this.source.split('\n')
+    const rule = lines[1]
     const align = cells(rule ?? '').map((cell) =>
       /^:-+:$/.test(cell) ? 'center' : /-+:$/.test(cell) ? 'right' : 'left'
     )
     const wrap = document.createElement('div')
     wrap.className = 'cm-table'
     const table = document.createElement('table')
-    const row = (text: string, tag: 'th' | 'td'): HTMLTableRowElement => {
+    // Each row knows which of the table's lines it is, so a click on a cell can put
+    // the cursor in that cell's text.
+    const row = (n: number, tag: 'th' | 'td'): HTMLTableRowElement => {
       const tr = document.createElement('tr')
-      cells(text).forEach((cell, i) => {
+      tr.dataset.line = String(n)
+      cells(lines[n]).forEach((cell, i) => {
         const td = document.createElement(tag)
         td.style.textAlign = align[i] ?? 'left'
+        td.dataset.cell = String(i)
         td.innerHTML = cellHtml(cell)
         tr.append(td)
       })
       return tr
     }
     const thead = document.createElement('thead')
-    thead.append(row(head, 'th'))
+    thead.append(row(0, 'th'))
     const tbody = document.createElement('tbody')
-    for (const text of rows) if (text.trim()) tbody.append(row(text, 'td'))
+    for (let n = 2; n < lines.length; n++) if (lines[n].trim()) tbody.append(row(n, 'td'))
     table.append(thead, tbody)
     wrap.append(table)
+    wrap.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]')
+      const n = Number(cell?.parentElement?.dataset.line ?? 0)
+      const line = view.state.doc.lineAt(
+        view.posAtDOM(wrap) + lines.slice(0, n).join('\n').length + (n ? 1 : 0)
+      )
+      view.dispatch({
+        selection: { anchor: line.from + cellStart(line.text, Number(cell?.dataset.cell ?? 0)) }
+      })
+      view.focus()
+    })
     return wrap
   }
 
-  // A click puts the cursor in the table, which shows it as text to edit.
-  ignoreEvent(): boolean {
-    return false
+  // A press on the table is handled above (into the cell clicked); the rest goes to
+  // the editor.
+  ignoreEvent(event: Event): boolean {
+    return event.type === 'mousedown'
   }
 }
 
@@ -422,9 +455,11 @@ const blockField = StateField.define<DecorationSet>({
   update(value, tr: Transaction) {
     if (
       tr.docChanged ||
-      tr.selection ||
       tr.effects.some((effect) => effect.is(toggleFold)) ||
-      syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      released([tr]) ||
+      // Not mid-click (pointer.ts): a line opens out once it's let go.
+      (!pressing(tr.state) &&
+        (!!tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)))
     ) {
       return decorate(tr.state)
     }

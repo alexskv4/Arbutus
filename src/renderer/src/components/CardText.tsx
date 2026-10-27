@@ -6,6 +6,7 @@ import Markdown, { type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { blockKeys } from '../editor/blockKeys'
 import { blocks } from '../editor/blocks'
 import { calloutHelp } from '../editor/calloutHelp'
 import { remarkBlocks } from '../editor/cardBlocks'
@@ -15,6 +16,7 @@ import { followLink, gardenFacet, linkTarget, links, type GardenAccess } from '.
 import { latexHelp } from '../editor/latexHelp'
 import { math } from '../editor/math'
 import { markMath } from '../editor/mathSyntax'
+import { pointer } from '../editor/pointer'
 import { preview } from '../editor/preview'
 
 // Maths in cards is typeset as in notes (editor/math.ts): mistakes in the
@@ -152,8 +154,10 @@ export function CardTextEditor({
       EditorView.lineWrapping,
       editorTheme,
       formatting,
+      pointer,
       preview,
       blocks,
+      blockKeys,
       calloutHelp,
       math,
       latexHelp,

@@ -10,6 +10,7 @@ import {
 } from '@codemirror/view'
 import { relativeDay, today } from '../greenhouse/dates'
 import { completeLine, markerRanges, uncompleteLine } from '../greenhouse/recurring'
+import { cursorMoved, pressing } from './pointer'
 
 // GFM task lists ("- [ ] thing", "- [x] done") drawn with real checkboxes. Ticking one
 // only swaps the character between the brackets, so the file stays plain markdown
@@ -146,11 +147,12 @@ const checkboxes = ViewPlugin.fromClass(
 
     update(update: ViewUpdate): void {
       // The cursor moving (or focus coming and going) shows or hides a line's chips.
+      // Not mid-click (pointer.ts): the chips change once it's let go.
       if (
         update.docChanged ||
         update.viewportChanged ||
-        update.selectionSet ||
-        update.focusChanged ||
+        cursorMoved(update) ||
+        (update.focusChanged && !pressing(update.state)) ||
         syntaxTree(update.startState) !== syntaxTree(update.state)
       ) {
         this.decorations = decorate(update.view)

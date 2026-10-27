@@ -1727,11 +1727,22 @@ html.retiling::view-transition-new(root) {
 
 .cm-math.display,
 .card-markdown .katex-display {
-  margin: 0.4em 0;
-  padding: 0.2em 0;
   overflow-x: auto;
   overflow-y: hidden;
   text-align: center;
+}
+
+.card-markdown .katex-display {
+  margin: 0.4em 0;
+  padding: 0.2em 0;
+}
+
+/* In the editor, the room round an equation is padding, never margin: the
+   editor measures what it draws without margins, and an equation with any would
+   put every line below it a little off, so clicks and the arrow keys would land
+   on the wrong line. */
+.cm-math.display {
+  padding: 0.6em 0;
 }
 
 .cm-math.display .katex-display {
@@ -1740,7 +1751,7 @@ html.retiling::view-transition-new(root) {
 
 /* Under an equation being edited: how it'll look. */
 .cm-math.underneath {
-  margin-top: 0.2em;
+  padding-top: 0.4em;
   border-left: 2px solid var(--md-mark);
   opacity: 0.85;
 }

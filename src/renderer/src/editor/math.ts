@@ -10,6 +10,7 @@ import {
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import katex from 'katex'
 import { codeSpans, inlineMath, isMathFence, oneLineEquation } from './mathSyntax'
+import { pressing, released } from './pointer'
 
 // LaTeX maths, typeset (KaTeX): $…$ in a line, and equations of their own between
 // $$ lines (mathSyntax.ts says what counts). Like bold and links (preview.ts),
@@ -35,8 +36,26 @@ class MathWidget extends WidgetType {
     )
   }
 
-  toDOM(): HTMLElement {
-    const element = document.createElement(this.display ? 'div' : 'span')
+  toDOM(view: EditorView): HTMLElement {
+    const element: HTMLElement = document.createElement(this.display ? 'div' : 'span')
+    if (!this.underneath) {
+      // A click puts the cursor in the LaTeX, rather than beside it: just inside the
+      // $ (or $$), or at the start of an equation's first line.
+      element.addEventListener('mousedown', (event) => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        const at = view.posAtDOM(element)
+        const { doc } = view.state
+        const line = doc.lineAt(at)
+        const anchor = !this.display
+          ? at + (doc.sliceString(at, at + 2) === '$$' ? 2 : 1)
+          : line.text.trim() === '$$' && line.number < doc.lines
+            ? doc.line(line.number + 1).from
+            : at + 2
+        view.dispatch({ selection: { anchor } })
+        view.focus()
+      })
+    }
     element.className = ['cm-math', this.display && 'display', this.underneath && 'underneath']
       .filter(Boolean)
       .join(' ')
@@ -53,10 +72,9 @@ class MathWidget extends WidgetType {
     return element
   }
 
-  // Clicks go through to the editor, which puts the cursor there (and so shows
-  // the source).
-  ignoreEvent(): boolean {
-    return false
+  // A press on typeset maths is handled above; anything else goes to the editor.
+  ignoreEvent(event: Event): boolean {
+    return event.type === 'mousedown' && !this.underneath
   }
 }
 
@@ -129,7 +147,13 @@ function decorate(state: EditorState): DecorationSet {
 const mathField = StateField.define<DecorationSet>({
   create: decorate,
   update(value, tr: Transaction) {
-    if (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+    // Not mid-click (pointer.ts): the LaTeX shows once it's let go.
+    if (
+      tr.docChanged ||
+      released([tr]) ||
+      (!pressing(tr.state) &&
+        (!!tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)))
+    ) {
       return decorate(tr.state)
     }
     return value

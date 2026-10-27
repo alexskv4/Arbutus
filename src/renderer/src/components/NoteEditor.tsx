@@ -3,6 +3,7 @@ import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { blockKeys } from '../editor/blockKeys'
 import { blocks } from '../editor/blocks'
 import { calloutHelp } from '../editor/calloutHelp'
 import { formatting } from '../editor/formatting'
@@ -10,6 +11,7 @@ import { images } from '../editor/images'
 import { gardenFacet, links, type GardenAccess } from '../editor/links'
 import { latexHelp } from '../editor/latexHelp'
 import { math } from '../editor/math'
+import { pointer } from '../editor/pointer'
 import { preview } from '../editor/preview'
 import { slashCommands } from '../editor/slash'
 import { taskDialog, tasks } from '../editor/tasks'
@@ -46,8 +48,10 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
       EditorView.lineWrapping,
       editorTheme,
       formatting,
+      pointer,
       preview,
       blocks,
+      blockKeys,
       calloutHelp,
       math,
       latexHelp,
