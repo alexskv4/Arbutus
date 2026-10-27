@@ -352,14 +352,16 @@ function App(): React.JSX.Element {
               path={folder}
               onOpen={selectNote}
               onOpenPlot={goToFolder}
+              // Diving and climbing as you zoom: straight into the next view, lined
+              // up with this one (GardenView's handoff), so the zoom never stalls.
               onDive={(plot) => {
                 record({ kind: 'plot', path: plot })
-                crossfade(() => setFolder(plot))
+                setFolder(plot)
               }}
               onClimb={() => {
                 const parent = folder.split('/').slice(0, -1).join('/')
                 record({ kind: 'plot', path: parent })
-                crossfade(() => setFolder(parent))
+                setFolder(parent)
               }}
               onMove={async (path, toFolder) =>
                 reorganized(path, await window.api.move(path, toFolder))

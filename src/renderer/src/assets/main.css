@@ -773,6 +773,39 @@ html.crossfading::view-transition-new(root) {
   background-image: var(--greenhouse-gate-image);
 }
 
+/* A plot being zoomed into (GardenView) fades its outline, fill and gate but not
+   what grows in it: the outline moves onto a layer behind the contents, faded by
+   --plot-shell. */
+.plot.dissolving {
+  isolation: isolate;
+  border-color: transparent;
+  border-image: none;
+  background: none;
+  transition: none;
+}
+
+.plot.dissolving::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--plot-border-width));
+  border: var(--plot-border-width) solid var(--plot-border);
+  border-image: var(--plot-border-image);
+  border-radius: var(--plot-radius);
+  background: var(--plot-background);
+  opacity: var(--plot-shell, 1);
+  pointer-events: none;
+}
+
+.plot.dissolving:hover:not(:has(.plot:hover))::before {
+  background: var(--plot-background-hover);
+  border-color: var(--plot-border-hover);
+}
+
+.plot.dissolving::after {
+  opacity: var(--plot-shell, 1);
+}
+
 ::view-transition-group(*),
 ::view-transition-old(*),
 ::view-transition-new(*) {
@@ -2151,6 +2184,22 @@ html.retiling::view-transition-new(root) {
 
 /* The greenhouse's plot in the garden view: glass panes instead of a fence. */
 .plot.greenhouse-plot {
+  border: var(--greenhouse-plot-border-width) solid var(--greenhouse-plot-border);
+  border-image: none;
+  background-color: var(--greenhouse-plot-background);
+  background-image:
+    linear-gradient(var(--greenhouse-plot-panes) 1px, transparent 1px),
+    linear-gradient(90deg, var(--greenhouse-plot-panes) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.plot.greenhouse-plot.dissolving {
+  border-color: transparent;
+  background: none;
+}
+
+.plot.greenhouse-plot.dissolving::before {
+  inset: calc(-1 * var(--greenhouse-plot-border-width));
   border: var(--greenhouse-plot-border-width) solid var(--greenhouse-plot-border);
   border-image: none;
   background-color: var(--greenhouse-plot-background);

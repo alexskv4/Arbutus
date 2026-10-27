@@ -229,8 +229,16 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 
 // Zooming in until a plot covers this much of the screen's width or height dives into it.
 const DIVE_AT = 0.9
-// Zooming out to this fraction of the view's starting zoom climbs to the parent.
-const CLIMB_AT = 0.6
+// Zooming out until what's in this plot covers less than this much of the screen
+// climbs to the parent: soon, so its neighbours begin fading back in straight away.
+// (Measured on screen, not by zoom: a view just climbed to is filling the screen, so
+// it never climbs again at once, all the way up.)
+const CLIMB_AT = 0.7
+// As the plot being zoomed into grows from this much of the screen to FADE_TO, the
+// rest of the view fades away (and back, zooming out), gone just before the dive, so
+// the change of view is seamless. A plot this big already at rest starts from there.
+const FADE_FROM = 0.5
+const FADE_TO = DIVE_AT - 0.05
 
 // How far the free camera can zoom, relative to the fitted garden.
 const CAMERA_MIN_ZOOM = 0.3
@@ -243,6 +251,24 @@ const DRAG_THRESHOLD = 4
 interface Point {
   x: number
   y: number
+}
+
+// Whether everything in the view, together, now covers less than `fraction` of the
+// screen's width and height.
+function shrunkBelow(area: HTMLElement, fraction: number): boolean {
+  const bed = area.querySelector('.garden > .bed')?.getBoundingClientRect()
+  const view = area.getBoundingClientRect()
+  if (!bed || view.width === 0) return false
+  return Math.max(bed.width / view.width, bed.height / view.height) < fraction
+}
+
+// How far apart two fingers are, and the point midway between them.
+function fingersApart(touches: Map<number, Point>): { distance: number; mid: Point } {
+  const [a, b] = [...touches.values()]
+  return {
+    distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  }
 }
 
 // The home screen: every folder is a plot, every note a seed inside it. The garden
@@ -285,7 +311,16 @@ function GardenView({
   // Fingers on the garden, in viewport pixels, and the pinch they started (if two).
   const touches = useRef(new Map<number, Point>())
   const pinch = useRef<{ distance: number; mid: Point; camera: Camera } | null>(null)
-  const cancelPan = useRef<(() => void) | null>(null)
+  // The one finger left on the glass after a pinch, panning on from where it is.
+  const afterPinch = useRef<{ id: number; from: Point; camera: Camera } | null>(null)
+  // Stops whatever a press started (a pan, or dragging a seed), when a second
+  // finger turns it into a pinch.
+  const cancelPress = useRef<(() => void) | null>(null)
+  // The camera as it is now, for gestures starting between renders.
+  const cameraNow = useRef(camera)
+  useLayoutEffect(() => {
+    cameraNow.current = camera
+  }, [camera])
   // Where the zoom is aimed (the cursor, or the middle of a pinch), in viewport
   // pixels; null means the middle of the view.
   const focus = useRef<Point | null>(null)
@@ -294,9 +329,10 @@ function GardenView({
   const baseline = useRef(1)
   // A dive or climb is under way: don't start another.
   const navigating = useRef(false)
-  // The camera a new view has just been given. Until it has actually been applied,
-  // the camera still holds the previous view's zoom, which would look like a dive.
-  const settling = useRef<Camera | null>(null)
+  // A new view has just been laid out. The first look at the camera after that
+  // still sees the previous view's zoom, which would look like a dive, so it's
+  // skipped. (Only that one: the zoom carries straight on into the new view.)
+  const settling = useRef(false)
 
   // Scale the garden to fill the area: a few plots get big, a crowded garden shrinks
   // to fit. CSS zoom re-lays it out, so it stays crisp. Done without the camera's
@@ -355,10 +391,20 @@ function GardenView({
         }
       }
     })
-    settling.current = start
+    settling.current = true
     setCamera(start)
+    cameraNow.current = start
     baseline.current = start.zoom
     focus.current = null
+    // Mid-gesture (a pinch that dived or climbed): it carries on from here, in this
+    // view's own camera, rather than from the zoom it started at in the last one.
+    if (pinch.current && touches.current.size >= 2) {
+      pinch.current = { ...fingersApart(touches.current), camera: start }
+    }
+    if (afterPinch.current) {
+      const finger = touches.current.get(afterPinch.current.id)
+      if (finger) afterPinch.current = { ...afterPinch.current, from: finger, camera: start }
+    }
     // Re-fit on the next frame: doing it inside the observer callback makes it complain.
     let frame = 0
     const observer = new ResizeObserver(() => {
@@ -452,20 +498,23 @@ function GardenView({
       target = dropTargetAt(pointer.clientX, pointer.clientY, itemPath)
       showDropTarget(target)
     }
-    const end = (pointer: PointerEvent): void => {
-      if (pointer.pointerId !== pointerId) return
+    // Without a pointer: called off (a second finger made it a pinch), so nothing moves.
+    const end = (pointer?: PointerEvent): void => {
+      if (pointer && pointer.pointerId !== pointerId) return
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
+      cancelPress.current = null
       showDropTarget(null)
       setDragging(null)
-      if (started && target !== null && pointer.type === 'pointerup') {
+      if (started && target !== null && pointer?.type === 'pointerup') {
         attempt(onMove(itemPath, target))
       }
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
+    cancelPress.current = () => end()
   }
 
   // Drag anywhere to pan. A press that doesn't move is still a click on a seed or plot.
@@ -498,22 +547,17 @@ function GardenView({
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
-      cancelPan.current = null
+      cancelPress.current = null
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
-    cancelPan.current = () => end()
+    cancelPress.current = () => end()
   }
 
-  // Two fingers pinch to zoom and drag to pan.
-  const pinchOf = (): { distance: number; mid: Point } => {
-    const [a, b] = [...touches.current.values()]
-    return {
-      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
-      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-    }
-  }
+  // Two fingers pinch to zoom and drag to pan. A second finger takes over from
+  // whatever the first started.
+  const pinchOf = (): { distance: number; mid: Point } => fingersApart(touches.current)
 
   const trackTouch = (event: React.PointerEvent): void => {
     if (event.pointerType !== 'touch') return
@@ -523,9 +567,11 @@ function GardenView({
       y: event.clientY - rect.top
     })
     if (touches.current.size === 2) {
-      cancelPan.current?.()
+      cancelPress.current?.()
+      afterPinch.current = null
       dragged.current = true
-      pinch.current = { ...pinchOf(), camera }
+      setLabel(null)
+      pinch.current = { ...pinchOf(), camera: cameraNow.current }
     }
   }
 
@@ -533,13 +579,21 @@ function GardenView({
     const move = (event: PointerEvent): void => {
       if (!touches.current.has(event.pointerId)) return
       const rect = viewport.current!.getBoundingClientRect()
-      touches.current.set(event.pointerId, {
-        x: event.clientX - rect.left,
-        y: event.clientY - rect.top
-      })
+      const at = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      touches.current.set(event.pointerId, at)
+      // One finger left after a pinch: it pans.
+      const panning = afterPinch.current
+      if (panning && panning.id === event.pointerId) {
+        setCamera({
+          ...panning.camera,
+          x: panning.camera.x + at.x - panning.from.x,
+          y: panning.camera.y + at.y - panning.from.y
+        })
+        return
+      }
       const start = pinch.current
       if (!start || touches.current.size < 2) return
-      const now = pinchOf()
+      const now = fingersApart(touches.current)
       focus.current = now.mid
       const zoom = clampCamera((start.camera.zoom * now.distance) / start.distance)
       const scale = zoom / start.camera.zoom
@@ -550,7 +604,13 @@ function GardenView({
       })
     }
     const lift = (event: PointerEvent): void => {
-      touches.current.delete(event.pointerId)
+      if (!touches.current.delete(event.pointerId)) return
+      if (afterPinch.current?.id === event.pointerId) afterPinch.current = null
+      if (touches.current.size === 1 && pinch.current) {
+        // From a pinch to one finger: carry on panning with it, from where it is.
+        const [[id, from]] = touches.current
+        afterPinch.current = { id, from, camera: cameraNow.current }
+      }
       if (touches.current.size < 2) pinch.current = null
     }
     window.addEventListener('pointermove', move)
@@ -569,9 +629,8 @@ function GardenView({
   useEffect(() => {
     const area = viewport.current
     if (settling.current) {
-      // Ignore everything until the new view's own camera is in place.
-      if (camera !== settling.current) return
-      settling.current = null
+      // The stale look, from before the new view's own camera was set.
+      settling.current = false
       navigating.current = false
       return
     }
@@ -594,7 +653,7 @@ function GardenView({
         onDive(plot.dataset.path)
         return
       }
-    } else if (path !== '' && camera.zoom < baseline.current * CLIMB_AT) {
+    } else if (path !== '' && camera.zoom < baseline.current && shrunkBelow(area, CLIMB_AT)) {
       navigating.current = true
       // In the parent's view, this view's contents are inside this plot.
       const contents = area.querySelector('.garden > .bed > *')?.getBoundingClientRect()
@@ -606,6 +665,48 @@ function GardenView({
       onClimb()
     }
   }, [camera, path, onDive, onClimb])
+
+  // The fade that carries one view into the next: zooming into a plot, everything
+  // round it (its neighbours, its own name and outline) fades away as it grows to fill the
+  // screen, gone by the time it's dived into; zooming out, it all fades back. Set
+  // by the camera, never on a timer, so it can't hold the zoom up or lag behind it.
+  useLayoutEffect(() => {
+    const area = viewport.current
+    if (!area) return
+    const view = area.getBoundingClientRect()
+    const point = focus.current ?? { x: view.width / 2, y: view.height / 2 }
+    const items = [...area.querySelectorAll<HTMLElement>('.garden > .bed > *')]
+    let aimed: HTMLElement | null = null
+    let fill = 0
+    for (const item of items) {
+      if (!item.classList.contains('plot')) continue
+      const box = item.getBoundingClientRect()
+      const x = view.left + point.x
+      const y = view.top + point.y
+      if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue
+      aimed = item
+      fill = Math.max(box.width / view.width, box.height / view.height)
+    }
+    let faded = 0
+    if (aimed) {
+      // A plot that fills much of the screen already, before any zooming, starts
+      // its fade from there, so nothing's faded at rest.
+      const rest = fill / camera.zoom
+      const from = Math.min(FADE_TO - 0.1, Math.max(FADE_FROM, rest + 0.1))
+      const t = Math.min(1, Math.max(0, (fill - from) / (FADE_TO - from)))
+      faded = t * t * (3 - 2 * t)
+    }
+    for (const item of items) {
+      item.style.opacity = item === aimed || faded === 0 ? '' : String(1 - faded)
+      const fading = item === aimed && faded > 0
+      const name = item.querySelector<HTMLElement>(':scope > .plot-name')
+      if (name) name.style.opacity = fading ? String(1 - faded) : ''
+      // Its outline fades without its contents (see .plot.dissolving).
+      item.classList.toggle('dissolving', fading)
+      if (fading) item.style.setProperty('--plot-shell', String(1 - faded))
+      else item.style.removeProperty('--plot-shell')
+    }
+  }, [camera, nodes, path])
 
   // The Fit control shows whenever the view isn't the plain fitted garden.
   const moved = Math.abs(camera.zoom - 1) > 0.01 || Math.abs(camera.x) > 1 || Math.abs(camera.y) > 1
