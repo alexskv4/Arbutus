@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { TreeNode } from '../../../shared/types'
-import { IDENTITY, zoomAround, type Camera } from '../camera'
+import { IDENTITY, wheelZoom, zoomAround, type Camera } from '../camera'
 import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
 import { seedName, seedVariant } from '../files'
@@ -436,7 +436,7 @@ function GardenView({
         event.ctrlKey
           ? zoomAround(
               current,
-              clampCamera(current.zoom * Math.exp(-event.deltaY * 0.002)),
+              clampCamera(current.zoom * wheelZoom(event.deltaY)),
               event.clientX - rect.left,
               event.clientY - rect.top
             )

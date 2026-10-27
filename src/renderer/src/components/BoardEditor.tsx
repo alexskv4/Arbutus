@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 // The board's camera isn't saved; JSON Canvas has no place for it.
-import { zoomAround, type Camera } from '../camera'
+import { wheelZoom, zoomAround, type Camera } from '../camera'
 import type { GardenAccess } from '../editor/links'
 import { folderOf, gardenUrl, seedName } from '../files'
 import ArrangeBar, { type Arrangement } from './ArrangeBar'
@@ -492,7 +492,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
         event.ctrlKey
           ? zoomAround(
               current,
-              clampZoom(current.zoom * Math.exp(-event.deltaY * 0.002)),
+              clampZoom(current.zoom * wheelZoom(event.deltaY)),
               event.clientX - rect.left,
               event.clientY - rect.top
             )

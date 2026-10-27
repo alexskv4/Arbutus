@@ -13,3 +13,11 @@ export function zoomAround(camera: Camera, zoom: number, px: number, py: number)
   const scale = zoom / camera.zoom
   return { x: px - (px - camera.x) * scale, y: py - (py - camera.y) * scale, zoom }
 }
+
+// How much a Ctrl + scroll zooms by. A trackpad pinch comes as many small steps,
+// scaled so exp(-deltaY / 100) is how far the fingers spread, so it follows them
+// exactly; a mouse wheel's notches (100 or so each) zoom a gentler 20% a notch.
+const PINCH_STEP = 50
+export function wheelZoom(deltaY: number): number {
+  return Math.exp(-deltaY * (Math.abs(deltaY) < PINCH_STEP ? 0.01 : 0.002))
+}

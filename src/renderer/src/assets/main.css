@@ -776,7 +776,8 @@ html.crossfading::view-transition-new(root) {
 /* A plot being zoomed into (GardenView) fades its outline, fill and gate but not
    what grows in it: the outline moves onto a layer behind the contents, faded by
    --plot-shell. */
-.plot.dissolving {
+.plot.dissolving,
+.plot.dissolving:hover:not(:has(.plot:hover)) {
   isolation: isolate;
   border-color: transparent;
   border-image: none;
@@ -2193,7 +2194,8 @@ html.retiling::view-transition-new(root) {
   background-size: 22px 22px;
 }
 
-.plot.greenhouse-plot.dissolving {
+.plot.greenhouse-plot.dissolving,
+.plot.greenhouse-plot.dissolving:hover:not(:has(.plot:hover)) {
   border-color: transparent;
   background: none;
 }
