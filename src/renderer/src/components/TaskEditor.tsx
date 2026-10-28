@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { addDays, relativeDay, today, type Day } from '../greenhouse/dates'
 import type { TaskFields } from '../greenhouse/recurring'
 import { describeSchedule, type Schedule } from '../greenhouse/schedule'
+import DatePicker from './DatePicker'
 import SchedulePicker from './SchedulePicker'
 
 // The task dialog: what needs doing, when it's due, and whether it repeats. It
@@ -87,12 +88,12 @@ function TaskEditor(props: TaskEditorProps): React.JSX.Element {
 
         <div className="schedule-row">
           <span className="schedule-label">Due</span>
-          <input
-            type="date"
-            className="schedule-select task-editor-date"
+          <DatePicker
+            className="task-editor-date"
             value={due}
-            onChange={(event) => setDue(event.target.value)}
-            aria-label="Due date"
+            onChange={setDue}
+            empty="No date"
+            label="Due date"
           />
         </div>
         <div className="schedule-row">

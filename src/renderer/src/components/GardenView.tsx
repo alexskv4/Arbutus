@@ -74,10 +74,14 @@ function bestWidth(items: Size[], gap: number): number {
 // into fixed pixel widths here, which do.
 function packBeds(garden: HTMLElement): void {
   // Plot names don't size their plot by themselves (see .plot-name); pin each to its
-  // natural width instead.
+  // natural width instead. And its height: text's height doesn't scale exactly with
+  // zoom either, which would shift everything below it, and so the paths, a little
+  // differently in each view.
   for (const label of garden.querySelectorAll<HTMLElement>('.plot-name')) {
     const text = label.firstElementChild?.getBoundingClientRect().width ?? 0
     label.style.minWidth = `${Math.ceil(text)}px`
+    label.style.removeProperty('height')
+    label.style.height = `${Math.ceil(label.getBoundingClientRect().height)}px`
   }
 
   const beds = [...garden.querySelectorAll<HTMLElement>('.bed')]
@@ -107,30 +111,62 @@ interface BedPathsLaid {
   size: Size
 }
 
+// A plot's room round its bed and its way in (see layPaths), by folder, as last
+// laid out in its parent's view.
+const doors = new Map<string, { pad: Pad; entrance: number }>()
+
+// An empty plot has nothing in it to line its view up with its parent's. So going
+// into one remembers where the plot was on screen, and coming back out, the parent
+// lines the plot up with that (as moved by the camera since). The view itself
+// starts unmoved: it's only a hint.
+let enteredEmpty: { path: string; rect: DOMRect } | null = null
+
 // The cobbled paths each bed needs (paths.ts), by the folder it shows, worked out
 // from where everything is at the garden's fitted zoom. offset* measure in the
-// garden's own (unzoomed) pixels, the same units the paths are drawn in.
-function layPaths(garden: HTMLElement): Map<string, BedPathsLaid> {
+// garden's own (unzoomed) pixels, the same units the paths are drawn in. `view` is
+// the plot being shown ('' for the whole garden).
+function layPaths(garden: HTMLElement, view: string): Map<string, BedPathsLaid> {
   const laid = new Map<string, BedPathsLaid>()
   for (const bed of garden.querySelectorAll<HTMLElement>('.bed')) {
-    const around = bed.parentElement ? getComputedStyle(bed.parentElement) : null
-    const pad = {
-      left: parseFloat(around?.paddingLeft ?? '') || 0,
-      right: parseFloat(around?.paddingRight ?? '') || 0,
-      bottom: parseFloat(around?.paddingBottom ?? '') || 0
-    }
+    const folder = bed.dataset.bed ?? ''
+    const plot = bed.parentElement?.classList.contains('plot') ? bed.parentElement : null
     const size = { width: bed.offsetWidth, height: bed.offsetHeight }
     const gap = parseFloat(getComputedStyle(bed).columnGap) || 0
+    // The room round the bed the paths reach into, and the way in: the plot's gate,
+    // the middle of the plot round the bed, from the bed's left edge (not always
+    // the middle of the bed: a long name can widen a plot). The whole garden has
+    // no way in: its paths just join its plots.
+    let pad: Pad = { left: 0, right: 0, bottom: 0 }
+    let entrance: number | undefined
+    if (plot) {
+      // Inside its outline, which is drawn over the edge of its padding (see .plot).
+      const around = getComputedStyle(plot)
+      const frame = parseFloat(around.getPropertyValue('--frame')) || 0
+      pad = {
+        left: (parseFloat(around.paddingLeft) || 0) - frame,
+        right: (parseFloat(around.paddingRight) || 0) - frame,
+        bottom: (parseFloat(around.paddingBottom) || 0) - frame
+      }
+      entrance = plot.clientWidth / 2 - bed.offsetLeft
+      doors.set(folder, { pad, entrance })
+    } else if (view !== '') {
+      // A plot's own view: laid out as it was inside the plot, so its paths don't
+      // change on the way in or out. Never seen in its parent: the theme's padding,
+      // and a gate in the middle.
+      const plotPadding = parseFloat(getComputedStyle(garden).getPropertyValue('--plot-padding'))
+      const even = Number.isNaN(plotPadding) ? 0 : plotPadding
+      const door = doors.get(folder) ?? {
+        pad: { left: even, right: even, bottom: even },
+        entrance: size.width / 2
+      }
+      pad = door.pad
+      entrance = door.entrance
+    }
     const segments = pathSegments({
       ...size,
       gap,
       pad,
-      // The way in: the plot's gate, the middle of the plot round the bed, from the
-      // bed's left edge (not always the middle of the bed: a long name can widen a
-      // plot). The whole garden has none: its paths just join its plots.
-      entrance: bed.parentElement?.classList.contains('plot')
-        ? bed.parentElement.clientWidth / 2 - bed.offsetLeft
-        : undefined,
+      entrance,
       items: bedItems(bed).map((item) => ({
         x: item.offsetLeft,
         y: item.offsetTop,
@@ -141,7 +177,7 @@ function layPaths(garden: HTMLElement): Map<string, BedPathsLaid> {
     })
     if (segments.length > 0) {
       const across = pathWidth(gap)
-      laid.set(bed.dataset.bed ?? '', {
+      laid.set(folder, {
         strips: pathStrips(segments, across),
         steps: pathSteps(segments, across),
         pad,
@@ -240,6 +276,16 @@ const CLIMB_AT = 0.7
 const FADE_FROM = 0.5
 const FADE_TO = DIVE_AT - 0.05
 
+// Panning, rather than zooming, out of a plot slides into its neighbour. Once less
+// than SLIDE_CLIMB_AT of what's in the plot is on screen (or the middle of the
+// screen is off it), it climbs to the parent.
+// There the plot nearest the middle of the screen shows, and the others show as
+// they come about as near: a plot only SLIDE_AT as near as the nearest (or as near
+// as the next one was on climbing out, if that's nearer) doesn't show at all. Once
+// all the others are that far behind, the nearest is dived into.
+const SLIDE_CLIMB_AT = 0.7
+const SLIDE_AT = 0.4
+
 // How far the free camera can zoom, relative to the fitted garden.
 const CAMERA_MIN_ZOOM = 0.3
 const CAMERA_MAX_ZOOM = 8
@@ -260,6 +306,51 @@ function shrunkBelow(area: HTMLElement, fraction: number): boolean {
   const view = area.getBoundingClientRect()
   if (!bed || view.width === 0) return false
   return Math.max(bed.width / view.width, bed.height / view.height) < fraction
+}
+
+// How much of `box` is on screen, out of as much of it as could be: all of it, or
+// for something bigger than the screen, a screenful.
+function coverage(box: DOMRect, view: DOMRect): number {
+  const w = Math.max(0, Math.min(box.right, view.right) - Math.max(box.left, view.left))
+  const h = Math.max(0, Math.min(box.bottom, view.bottom) - Math.max(box.top, view.top))
+  const most = Math.min(box.width * box.height, view.width * view.height)
+  return most === 0 ? 0 : (w * h) / most
+}
+
+// Sliding between plots: which of `boxes` is nearest the middle of the screen, and
+// how near each is next to it (1 for the nearest itself, towards 0 far behind it),
+// with the nearest of the rest. Measured in each plot's own half-widths and
+// half-heights, so a big plot isn't further off just for being big.
+function nearness(
+  boxes: DOMRect[],
+  view: DOMRect
+): { nearest: number; near: number[]; next: number } {
+  const x = view.left + view.width / 2
+  const y = view.top + view.height / 2
+  const far = boxes.map((b) =>
+    Math.hypot(
+      (b.left + b.width / 2 - x) / Math.max(1, b.width / 2),
+      (b.top + b.height / 2 - y) / Math.max(1, b.height / 2)
+    )
+  )
+  const nearest = far.indexOf(Math.min(...far))
+  const near = far.map((d) => (d === 0 ? 1 : far[nearest] / d))
+  const next = Math.max(0, ...near.filter((_, i) => i !== nearest))
+  return { nearest, near, next }
+}
+
+const contains = (box: DOMRect, x: number, y: number): boolean =>
+  x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+
+// A plot the camera can go into, zooming or sliding: any but the greenhouse's,
+// which is only a way to the greenhouse (by clicking it), not a plot to be in.
+const canEnter = (item: Element): item is HTMLElement =>
+  item.classList.contains('plot') && !item.classList.contains('greenhouse-plot')
+
+// Eases 0..1 in and out; anything outside is clamped.
+function smooth(t: number): number {
+  const c = Math.min(1, Math.max(0, t))
+  return c * c * (3 - 2 * c)
 }
 
 // How far apart two fingers are, and the point midway between them.
@@ -333,15 +424,33 @@ function GardenView({
   // still sees the previous view's zoom, which would look like a dive, so it's
   // skipped. (Only that one: the zoom carries straight on into the new view.)
   const settling = useRef(false)
+  // This view was climbed to by panning out of one of its plots: it's on its way
+  // sideways, to whichever plot slides into the middle of the screen (see SLIDE_*).
+  // `from` is the plot it came out of. Set on the first look: `at`, how near the
+  // others must come to show (SLIDE_AT, or a little nearer than the next was on
+  // arriving); `back`, how far the rest must fall behind to dive back into `from`.
+  const sliding = useRef<{
+    from: string
+    start: { at: number; back: number } | null
+  } | null>(null)
+  const slideNext = useRef<string | null>(null)
+  // The zoom at the last look at the camera, to tell a pan (same zoom) from a zoom.
+  const lastZoom = useRef(1)
+  // How much of this view's contents were on screen when it was arrived at or last
+  // zoomed, and whether they were under the middle of the screen: panning from there
+  // is what can slide off to a neighbour.
+  const startCoverage = useRef<{ onScreen: number; overIt: boolean } | null>(null)
 
   // Scale the garden to fill the area: a few plots get big, a crowded garden shrinks
   // to fit. CSS zoom re-lays it out, so it stays crisp. Done without the camera's
   // transform, which would otherwise throw the measurements off.
   useLayoutEffect(() => {
+    // No garden in an empty plot, just a hint: nothing to fit, but its camera still
+    // starts afresh, or the dive that brought it here never finishes.
     const garden = ref.current
     const area = viewport.current
     const layer = lens.current
-    if (!garden || !area || !layer) return
+    if (!area || !layer) return
 
     const unmoved = (measure: () => void): void => {
       const transform = layer.style.transform
@@ -351,12 +460,12 @@ function GardenView({
     }
 
     const fitsAt = (zoom: number): boolean => {
-      garden.style.setProperty('zoom', String(zoom))
+      garden?.style.setProperty('zoom', String(zoom))
       return area.scrollHeight <= area.clientHeight && area.scrollWidth <= area.clientWidth
     }
 
     const fit = (): void => {
-      if (fitsAt(MAX_ZOOM)) return
+      if (!garden || fitsAt(MAX_ZOOM)) return
       // Binary search for the largest zoom that still fits; MIN_ZOOM if nothing does.
       let low = MIN_ZOOM
       let high = MAX_ZOOM
@@ -373,12 +482,14 @@ function GardenView({
     // starts lined up with what was on screen.
     let start = IDENTITY
     unmoved(() => {
-      garden.style.setProperty('zoom', '1')
-      packBeds(garden)
-      fit()
-      // After fitting: text doesn't scale exactly with zoom, so plots' heights shift
-      // a little, and the paths must meet the gates where they actually are.
-      setPaths(layPaths(garden))
+      if (garden) {
+        garden.style.setProperty('zoom', '1')
+        packBeds(garden)
+        fit()
+        // After fitting: text doesn't scale exactly with zoom, so plots' heights shift
+        // a little, and the paths must meet the gates where they actually are.
+        setPaths(layPaths(garden, path))
+      }
       const handoff = takeHandoff()
       const target = handoff && area.querySelector(handoff.selector)?.getBoundingClientRect()
       if (handoff && target) {
@@ -395,6 +506,10 @@ function GardenView({
     setCamera(start)
     cameraNow.current = start
     baseline.current = start.zoom
+    lastZoom.current = start.zoom
+    sliding.current = slideNext.current === null ? null : { from: slideNext.current, start: null }
+    slideNext.current = null
+    startCoverage.current = null
     focus.current = null
     // Mid-gesture (a pinch that dived or climbed): it carries on from here, in this
     // view's own camera, rather than from the zoom it started at in the last one.
@@ -405,6 +520,7 @@ function GardenView({
       const finger = touches.current.get(afterPinch.current.id)
       if (finger) afterPinch.current = { ...afterPinch.current, from: finger, camera: start }
     }
+    if (!garden) return
     // Re-fit on the next frame: doing it inside the observer callback makes it complain.
     let frame = 0
     const observer = new ResizeObserver(() => {
@@ -412,7 +528,7 @@ function GardenView({
       frame = requestAnimationFrame(() =>
         unmoved(() => {
           fit()
-          setPaths(layPaths(garden))
+          setPaths(layPaths(garden, path))
         })
       )
     })
@@ -421,7 +537,7 @@ function GardenView({
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [nodes, theme])
+  }, [nodes, theme, path])
 
   // Scroll pans; Ctrl + scroll (or a trackpad pinch) zooms towards the pointer.
   // Attached by hand because React's wheel listener can't preventDefault.
@@ -637,33 +753,96 @@ function GardenView({
     if (navigating.current || !area) return
     const view = area.getBoundingClientRect()
     const point = focus.current ?? { x: view.width / 2, y: view.height / 2 }
+    const panned = camera.zoom === lastZoom.current
+    lastZoom.current = camera.zoom
+    const plots = [...area.querySelectorAll('.garden > .bed > .plot')].filter(canEnter)
+    const bed = area.querySelector('.garden > .bed')?.getBoundingClientRect()
+    const onScreen = bed ? coverage(bed, view) : 1
+    const overIt = !bed || contains(bed, view.left + view.width / 2, view.top + view.height / 2)
+    if (!panned || !startCoverage.current) startCoverage.current = { onScreen, overIt }
 
-    if (camera.zoom > baseline.current) {
-      for (const plot of area.querySelectorAll<HTMLElement>('.garden > .bed > .plot')) {
-        const box = plot.getBoundingClientRect()
-        const x = view.left + point.x
-        const y = view.top + point.y
-        const aimedAt = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
-        const bigEnough = box.width >= DIVE_AT * view.width || box.height >= DIVE_AT * view.height
-        if (!aimedAt || !bigEnough || !plot.dataset.path) continue
-        navigating.current = true
-        // In the plot's own view, its contents are the garden's first row onwards.
-        const contents = plot.querySelector(':scope > .bed > *')?.getBoundingClientRect()
-        handOff(contents ? { selector: '.garden > .bed > *', rect: contents } : null)
-        onDive(plot.dataset.path)
-        return
-      }
-    } else if (path !== '' && camera.zoom < baseline.current && shrunkBelow(area, CLIMB_AT)) {
+    const dive = (plot: HTMLElement): void => {
       navigating.current = true
+      // In the plot's own view, its contents are the garden's first row onwards.
+      const contents = plot.querySelector(':scope > .bed > *')?.getBoundingClientRect()
+      handOff(contents ? { selector: '.garden > .bed > *', rect: contents } : null)
+      enteredEmpty = contents
+        ? null
+        : { path: plot.dataset.path!, rect: plot.getBoundingClientRect() }
+      onDive(plot.dataset.path!)
+    }
+    const climb = (slide: boolean): void => {
+      navigating.current = true
+      slideNext.current = slide ? path : null
       // In the parent's view, this view's contents are inside this plot.
+      const plot = `.plot[data-path="${CSS.escape(path)}"]`
       const contents = area.querySelector('.garden > .bed > *')?.getBoundingClientRect()
-      handOff(
-        contents
-          ? { selector: `.plot[data-path="${CSS.escape(path)}"] > .bed > *`, rect: contents }
-          : null
-      )
+      if (contents) {
+        handOff({ selector: `${plot} > .bed > *`, rect: contents })
+      } else {
+        // Empty: the plot where it was on the way in (or filling most of the screen,
+        // if it wasn't come into by zooming), moved as the camera has moved since.
+        const was =
+          enteredEmpty?.path === path
+            ? enteredEmpty.rect
+            : new DOMRect(
+                view.left + view.width * 0.05,
+                view.top + view.height * 0.05,
+                view.width * 0.9,
+                view.height * 0.9
+              )
+        const { x, y, zoom } = camera
+        handOff({
+          selector: plot,
+          rect: new DOMRect(
+            view.left + x + (was.left - view.left) * zoom,
+            view.top + y + (was.top - view.top) * zoom,
+            was.width * zoom,
+            was.height * zoom
+          )
+        })
+      }
       onClimb()
     }
+
+    // Zoomed out of a slide, it's over: the zoom's own fade has taken over.
+    if (sliding.current && camera.zoom <= 0.8 * baseline.current) sliding.current = null
+    const start = sliding.current?.start
+    if (start && plots.length > 0 && camera.zoom >= 0.99 * baseline.current) {
+      const { nearest, next } = nearness(
+        plots.map((plot) => plot.getBoundingClientRect()),
+        view
+      )
+      const arrived = plots[nearest]
+      const enough = arrived.dataset.path === sliding.current!.from ? start.back : start.at
+      if (next <= enough && arrived.dataset.path) return dive(arrived)
+    }
+    // Only on zooming: panning over a big plot while zoomed in doesn't go into it
+    // (only sliding does).
+    if (camera.zoom > baseline.current && !panned) {
+      const x = view.left + point.x
+      const y = view.top + point.y
+      const aimed = plots.find((plot) => {
+        const box = plot.getBoundingClientRect()
+        const bigEnough = box.width >= DIVE_AT * view.width || box.height >= DIVE_AT * view.height
+        return contains(box, x, y) && bigEnough
+      })
+      if (aimed?.dataset.path) return dive(aimed)
+    } else if (
+      path !== '' &&
+      camera.zoom < baseline.current &&
+      // An empty plot has nothing to shrink: any zooming out leaves it.
+      (!bed || shrunkBelow(area, CLIMB_AT))
+    ) {
+      return climb(false)
+    }
+    // Panned off towards a neighbour: mostly off screen, or the middle of the screen
+    // off it, onto where a neighbour would be. (Measured against how it was before
+    // the pan, as a zoom aimed near the edge can leave it partly off screen already.)
+    const begun = startCoverage.current
+    const leaveAt = Math.min(SLIDE_CLIMB_AT, begun.onScreen - 0.15)
+    const leaving = onScreen < leaveAt || (begun.overIt && !overIt)
+    if (path !== '' && panned && leaving) climb(true)
   }, [camera, path, onDive, onClimb])
 
   // The fade that carries one view into the next: zooming into a plot, everything
@@ -672,20 +851,20 @@ function GardenView({
   // by the camera, never on a timer, so it can't hold the zoom up or lag behind it.
   useLayoutEffect(() => {
     const area = viewport.current
-    if (!area) return
+    // Not on a new view's first render, still drawn with the last view's camera.
+    if (!area || camera !== cameraNow.current) return
     const view = area.getBoundingClientRect()
     const point = focus.current ?? { x: view.width / 2, y: view.height / 2 }
     const items = [...area.querySelectorAll<HTMLElement>('.garden > .bed > *')]
     let aimed: HTMLElement | null = null
     let fill = 0
-    for (const item of items) {
-      if (!item.classList.contains('plot')) continue
-      const box = item.getBoundingClientRect()
-      const x = view.left + point.x
-      const y = view.top + point.y
-      if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue
+    const boxes = items.map((item) => item.getBoundingClientRect())
+    // (Zooming at the greenhouse's plot fades nothing, as there's no going into it.)
+    for (const [i, item] of items.entries()) {
+      if (!canEnter(item)) continue
+      if (!contains(boxes[i], view.left + point.x, view.top + point.y)) continue
       aimed = item
-      fill = Math.max(box.width / view.width, box.height / view.height)
+      fill = Math.max(boxes[i].width / view.width, boxes[i].height / view.height)
     }
     let faded = 0
     if (aimed) {
@@ -693,19 +872,49 @@ function GardenView({
       // its fade from there, so nothing's faded at rest.
       const rest = fill / camera.zoom
       const from = Math.min(FADE_TO - 0.1, Math.max(FADE_FROM, rest + 0.1))
-      const t = Math.min(1, Math.max(0, (fill - from) / (FADE_TO - from)))
-      faded = t * t * (3 - 2 * t)
+      faded = smooth((fill - from) / (FADE_TO - from))
     }
-    for (const item of items) {
-      item.style.opacity = item === aimed || faded === 0 ? '' : String(1 - faded)
-      const fading = item === aimed && faded > 0
+    // Sliding sideways (see SLIDE_*), until zooming out a fifth of the way hands
+    // over to the zoom's own fade. The plot nearest the middle shows whole, with no
+    // outline, as in its own view; the others show as they come near, and with them
+    // its outline, and everything else (the greenhouse among it).
+    const slide = sliding.current ? smooth((camera.zoom / baseline.current - 0.8) / 0.2) : 0
+    const plots = items.filter(canEnter)
+    const slid = new Map<HTMLElement, { opacity: number; shell: number }>()
+    let between = 0
+    if (sliding.current && slide > 0 && plots.length > 0) {
+      const { nearest, near, next } = nearness(
+        plots.map((plot) => boxes[items.indexOf(plot)]),
+        view
+      )
+      sliding.current.start ??= { at: Math.max(SLIDE_AT, next + 0.05), back: next - 0.1 }
+      const { at } = sliding.current.start
+      const showing = (n: number): number => smooth((n - at) / (1 - at))
+      between = showing(next)
+      plots.forEach((plot, i) =>
+        slid.set(
+          plot,
+          i === nearest ? { opacity: 1, shell: between } : { opacity: showing(near[i]), shell: 1 }
+        )
+      )
+    }
+    items.forEach((item) => {
+      let opacity = item === aimed ? 1 : 1 - faded
+      // Its outline (and name) fade without its contents (see .plot.dissolving).
+      let shell = item === aimed ? 1 - faded : 1
+      if (slide > 0) {
+        const to = slid.get(item) ?? { opacity: between, shell: 1 }
+        opacity += (to.opacity - opacity) * slide
+        shell += (to.shell - shell) * slide
+      }
+      item.style.opacity = opacity > 0.999 ? '' : String(opacity)
+      const fading = item.classList.contains('plot') && shell < 0.999
       const name = item.querySelector<HTMLElement>(':scope > .plot-name')
-      if (name) name.style.opacity = fading ? String(1 - faded) : ''
-      // Its outline fades without its contents (see .plot.dissolving).
+      if (name) name.style.opacity = fading ? String(shell) : ''
       item.classList.toggle('dissolving', fading)
-      if (fading) item.style.setProperty('--plot-shell', String(1 - faded))
+      if (fading) item.style.setProperty('--plot-shell', String(shell))
       else item.style.removeProperty('--plot-shell')
-    }
+    })
   }, [camera, nodes, path])
 
   // The Fit control shows whenever the view isn't the plain fitted garden.

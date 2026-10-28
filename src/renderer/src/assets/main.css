@@ -732,16 +732,37 @@ html.crossfading::view-transition-new(root) {
   padding: var(--garden-padding);
 }
 
+/* A plot's outline and soil are drawn on a layer behind what grows in it (::before),
+   not as its own border and background: browsers round a border to whole screen
+   pixels, differently at every zoom, which would shift everything in the plot (and
+   its paths) a little between views. Padding takes the outline's place instead.
+   Each plot sets its own --frame-* and --soil, so hovering one doesn't reach the
+   plots inside it. */
 .plot {
+  --frame: var(--plot-border-width);
+  --frame-color: var(--plot-border);
+  --frame-image: var(--plot-border-image);
+  --soil: var(--plot-background);
+  --gate-image: var(--plot-gate-image);
   position: relative;
+  isolation: isolate;
   min-width: var(--plot-min-size);
   min-height: var(--plot-min-size);
-  padding: var(--plot-padding);
-  border: var(--plot-border-width) solid var(--plot-border);
-  border-image: var(--plot-border-image);
+  padding: calc(var(--plot-padding) + var(--frame));
   border-radius: var(--plot-radius);
-  background: var(--plot-background);
   cursor: pointer;
+}
+
+.plot::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: var(--frame) solid var(--frame-color);
+  border-image: var(--frame-image);
+  border-radius: var(--plot-radius);
+  background: var(--soil);
+  pointer-events: none;
   transition:
     background var(--hover-duration),
     border-color var(--hover-duration);
@@ -749,62 +770,29 @@ html.crossfading::view-transition-new(root) {
 
 /* Light up only the innermost plot under the pointer, not every plot around it. */
 .plot:hover:not(:has(.plot:hover)) {
-  background: var(--plot-background-hover);
-  border-color: var(--plot-border-hover);
+  --soil: var(--plot-background-hover);
+  --frame-color: var(--plot-border-hover);
 }
 
 /* A plot's gate: the middle of its bottom edge, where its path (paths.ts) comes in. */
 .plot::after {
   content: '';
   position: absolute;
-  bottom: calc(
-    -1 * var(--plot-border-width) - (var(--plot-gate-height) - var(--plot-border-width)) / 2
-  );
+  bottom: calc(-1 * (var(--plot-gate-height) - var(--frame)) / 2);
   left: 50%;
   width: var(--plot-gate-width);
   height: var(--plot-gate-height);
   transform: translateX(-50%);
-  background: var(--plot-gate-image) center / contain no-repeat;
+  background: var(--gate-image) center / contain no-repeat;
   pointer-events: none;
 }
 
-.plot.greenhouse-plot::after {
-  bottom: calc(-1 * var(--greenhouse-plot-border-width));
-  background-image: var(--greenhouse-gate-image);
-}
-
-/* A plot being zoomed into (GardenView) fades its outline, fill and gate but not
-   what grows in it: the outline moves onto a layer behind the contents, faded by
-   --plot-shell. */
-.plot.dissolving,
-.plot.dissolving:hover:not(:has(.plot:hover)) {
-  isolation: isolate;
-  border-color: transparent;
-  border-image: none;
-  background: none;
-  transition: none;
-}
-
-.plot.dissolving::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: calc(-1 * var(--plot-border-width));
-  border: var(--plot-border-width) solid var(--plot-border);
-  border-image: var(--plot-border-image);
-  border-radius: var(--plot-radius);
-  background: var(--plot-background);
-  opacity: var(--plot-shell, 1);
-  pointer-events: none;
-}
-
-.plot.dissolving:hover:not(:has(.plot:hover))::before {
-  background: var(--plot-background-hover);
-  border-color: var(--plot-border-hover);
-}
-
+/* A plot being zoomed into (GardenView) fades its outline, soil and gate, by
+   --plot-shell, but not what grows in it. */
+.plot.dissolving::before,
 .plot.dissolving::after {
   opacity: var(--plot-shell, 1);
+  transition: none;
 }
 
 ::view-transition-group(*),
@@ -1159,9 +1147,9 @@ html.retiling::view-transition-new(root) {
 /* Where a dragged seed or plot would land (GardenView): the plot, or the whole view
    for "this plot" when over empty space. */
 .plot.drop-target,
-.plot.drop-target:hover {
-  background: var(--drop-target-background);
-  border-color: var(--drop-target-border);
+.plot.drop-target:hover:not(:has(.plot:hover)) {
+  --soil: var(--drop-target-background);
+  --frame-color: var(--drop-target-border);
   /* A ring outside the edge, so it shows around fences (border images) too. */
   box-shadow: 0 0 0 2px var(--drop-target-border);
 }
@@ -2185,30 +2173,19 @@ html.retiling::view-transition-new(root) {
 
 /* The greenhouse's plot in the garden view: glass panes instead of a fence. */
 .plot.greenhouse-plot {
-  border: var(--greenhouse-plot-border-width) solid var(--greenhouse-plot-border);
-  border-image: none;
-  background-color: var(--greenhouse-plot-background);
-  background-image:
-    linear-gradient(var(--greenhouse-plot-panes) 1px, transparent 1px),
-    linear-gradient(90deg, var(--greenhouse-plot-panes) 1px, transparent 1px);
-  background-size: 22px 22px;
+  --frame: var(--greenhouse-plot-border-width);
+  --frame-color: var(--greenhouse-plot-border);
+  --frame-image: none;
+  --soil:
+    linear-gradient(var(--greenhouse-plot-panes) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, var(--greenhouse-plot-panes) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--greenhouse-plot-background);
+  --gate-image: var(--greenhouse-gate-image);
 }
 
-.plot.greenhouse-plot.dissolving,
-.plot.greenhouse-plot.dissolving:hover:not(:has(.plot:hover)) {
-  border-color: transparent;
-  background: none;
-}
-
-.plot.greenhouse-plot.dissolving::before {
-  inset: calc(-1 * var(--greenhouse-plot-border-width));
-  border: var(--greenhouse-plot-border-width) solid var(--greenhouse-plot-border);
-  border-image: none;
-  background-color: var(--greenhouse-plot-background);
-  background-image:
-    linear-gradient(var(--greenhouse-plot-panes) 1px, transparent 1px),
-    linear-gradient(90deg, var(--greenhouse-plot-panes) 1px, transparent 1px);
-  background-size: 22px 22px;
+/* Its door stands on the bottom edge. */
+.plot.greenhouse-plot::after {
+  bottom: 0;
 }
 
 /* The greenhouse (GreenhouseView). */
@@ -2306,6 +2283,164 @@ html.retiling::view-transition-new(root) {
 
 .task-editor-date {
   min-width: 180px;
+}
+
+/* DatePicker.tsx: a button showing the day, and the calendar it opens. */
+.date-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--input-background);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.date-picker:hover,
+.date-picker[aria-expanded='true'] {
+  border-color: var(--task-border-hover);
+}
+
+.date-picker:focus-visible {
+  border-color: var(--plot-border-hover);
+  outline: none;
+}
+
+.date-picker.unset {
+  color: var(--ev-c-text-3);
+}
+
+.date-picker-icon,
+.date-panel-step svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.date-picker-icon {
+  color: var(--nav-text);
+}
+
+.date-panel {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 296px;
+  padding: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--color-text);
+}
+
+.date-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.date-panel-month {
+  font-weight: 600;
+}
+
+.date-panel-step {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--nav-text);
+}
+
+.date-panel-step:hover:not(:disabled) {
+  background: var(--color-background-mute);
+  color: var(--color-text);
+}
+
+.date-panel-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.date-weekday {
+  padding-bottom: 4px;
+  color: var(--ev-c-text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.date-day {
+  aspect-ratio: 1;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+  color: var(--color-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-day.outside {
+  color: var(--ev-c-text-3);
+}
+
+.date-day:hover:not(:disabled) {
+  border-color: var(--task-border-hover);
+}
+
+.date-day:focus-visible {
+  border-color: var(--plot-border-hover);
+  outline: none;
+}
+
+.date-day.today {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.date-day.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.date-day:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.date-panel-foot {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.date-panel-foot .quick-date {
+  margin-top: 6px;
+}
+
+.date-panel-foot .quick-date:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .task-editor-quick {
@@ -2993,8 +3128,7 @@ html.retiling::view-transition-new(root) {
 
 .tracker-log input,
 .tracker-entries input,
-.tracker-settings input,
-.tracker-log-day input[type='date'] {
+.tracker-settings input {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--panel-border);
@@ -3138,9 +3272,8 @@ html.retiling::view-transition-new(root) {
   gap: 6px;
 }
 
-.tracker-log-day input[type='date'] {
+.tracker-log-day .date-picker {
   min-height: 40px;
-  color-scheme: dark;
 }
 
 .tracker-log-day .tracker-log {

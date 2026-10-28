@@ -22,6 +22,7 @@ import {
 import type { LeafStyle } from '../plants'
 import { messageOf } from '../errors'
 import ConfirmDialog from './ConfirmDialog'
+import DatePicker from './DatePicker'
 import TrackerVine from './TrackerVine'
 
 // The greenhouse's trellis: trackers (trackers.ts), each a vine climbing with the
@@ -489,12 +490,11 @@ export function TrackerDetails(props: TrackerDetailsProps): React.JSX.Element {
 
         <h3>Log a day</h3>
         <div className="tracker-log-day">
-          <input
-            type="date"
+          <DatePicker
             value={logDay}
             max={day}
-            onChange={(event) => event.target.value && setLogDay(event.target.value)}
-            aria-label="Day"
+            onChange={(picked) => picked && setLogDay(picked)}
+            label="Day"
           />
           <LogNumber
             key={logDay}
