@@ -7,6 +7,8 @@ export interface TreeNode {
   // note: a .md file. board: a .canvas file (JSON Canvas, jsoncanvas.org).
   kind: 'folder' | 'note' | 'board'
   children?: TreeNode[]
+  // Notes and boards: how big the file is, in bytes. It's what they grow by.
+  size?: number
 }
 
 // A task line found in a note: which note, which line (from 0), and the line itself.

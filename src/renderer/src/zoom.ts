@@ -20,6 +20,20 @@ export function takeHandoff(): Handoff | null {
   return handoff
 }
 
+// The transitions below still playing. Another view transition started meanwhile
+// would cut them short.
+const playing = new Set<Promise<void>>()
+
+function track(transition: ViewTransition): void {
+  const done = transition.finished.catch(() => {}).finally(() => playing.delete(done))
+  playing.add(done)
+}
+
+// Resolves once every zoom and cross-fade started so far has finished.
+export async function still(): Promise<void> {
+  await Promise.all([...playing])
+}
+
 // Swaps one view for another with a quick cross-fade. Used with a handoff, the two
 // views are lined up, so only what they don't share (the neighbours) fades.
 export function crossfade(update: () => void): void {
@@ -29,6 +43,7 @@ export function crossfade(update: () => void): void {
   }
   document.documentElement.classList.add('crossfading')
   const transition = document.startViewTransition(() => flushSync(update))
+  track(transition)
   // A transition can be skipped (say, the window is hidden); the update still happens.
   transition.ready.catch(() => {})
   transition.finished.finally(() => document.documentElement.classList.remove('crossfading'))
@@ -165,6 +180,7 @@ export function zoomBetween(from: string, to: string, update: () => void): void 
     if (zoomingIn) inner = measureInner()
     else outer = measureOuter(plot)
   })
+  track(transition)
 
   const play = animator(transition)
   transition.ready.then(() => {
@@ -245,6 +261,7 @@ export function zoomSeed(direction: 'in' | 'out', seedPath: string, update: () =
     flushSync(update)
     if (direction === 'out') point = seedPoint(seedPath)
   })
+  track(transition)
 
   const play = animator(transition)
   transition.ready

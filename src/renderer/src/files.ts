@@ -14,6 +14,17 @@ export function seedVariant(path: string): number {
   return Math.abs(hash) % 4
 }
 
+// How grown a seed is, from how much is in it: 0 a sprout (next to nothing yet),
+// 1 a sapling, 2 a young tree, 3 fully grown. Each stage stands bigger in the garden.
+// Boards are JSON, which takes more bytes for the same amount, so they need more.
+const NOTE_GROWTH = [150, 1500, 8000]
+const BOARD_GROWTH = [400, 4000, 24000]
+
+export function growth(kind: 'note' | 'board' | 'folder', size = 0): number {
+  const stages = kind === 'board' ? BOARD_GROWTH : NOTE_GROWTH
+  return stages.filter((least) => size >= least).length
+}
+
 export function isBoard(path: string): boolean {
   return path.toLowerCase().endsWith('.canvas')
 }

@@ -136,9 +136,9 @@ async function readTree(root: string, dir: string): Promise<TreeNode[]> {
     if (entry.isDirectory()) {
       nodes.push({ name: entry.name, path, kind: 'folder', children: await readTree(root, full) })
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-      nodes.push({ name: entry.name, path, kind: 'note' })
+      nodes.push({ name: entry.name, path, kind: 'note', size: (await stat(full)).size })
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.canvas')) {
-      nodes.push({ name: entry.name, path, kind: 'board' })
+      nodes.push({ name: entry.name, path, kind: 'board', size: (await stat(full)).size })
     }
   }
 

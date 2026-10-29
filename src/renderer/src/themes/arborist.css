@@ -40,8 +40,8 @@
   --drop-target-border: #9cc27a;
 
   /* Seeds: trees. Pine, oak, birch and shrub, picked per seed from its path. */
-  --seed-size: 18px;
-  --seed-gap: 8px;
+  --seed-size: 36px;
+  --seed-gap: 2px;
   --seed-fill: transparent;
   --seed-fill-hover: transparent;
   --seed-radius: 0;
@@ -52,6 +52,17 @@
   --seed-image-2: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.2' y='10' width='1.6' height='10' fill='%23ddd5c0'/><rect x='9.2' y='13' width='1.6' height='0.8' fill='%23333'/><rect x='9.2' y='16.5' width='1.6' height='0.7' fill='%23333'/><ellipse cx='10' cy='7.5' rx='4.6' ry='7' fill='%238db45c'/><ellipse cx='11.4' cy='6' rx='2' ry='3.6' fill='%23a3c873'/></svg>");
   --seed-image-3: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><circle cx='6' cy='14.5' r='4.5' fill='%233a6534'/><circle cx='14' cy='14.5' r='4.5' fill='%23436f3b'/><circle cx='10' cy='11.5' r='5.2' fill='%23558c48'/><circle cx='7.5' cy='10' r='1' fill='%23c25b4a'/><circle cx='12.5' cy='12.5' r='1' fill='%23c25b4a'/></svg>");
   /* Boards: a wooden signpost. */
+  /* Growing up (see .seed[data-growth]): a sprout in a little mound of earth, then
+     each kind of tree as a sapling and a young tree. */
+  --seed-sprout-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><g transform='translate(3 6) scale(0.7)'><ellipse cx='10' cy='18.6' rx='6' ry='1.6' fill='%236b4a2b'/><path d='M10 18.2V10.5' stroke='%23558c48' stroke-width='1.5' stroke-linecap='round'/><path d='M10 13C6.4 13 4.2 10.4 3.8 7.2C7.4 7.2 10 9.4 10 13Z' fill='%2367a95a'/><path d='M10 11C10 7.4 12.6 4.8 16.2 4.4C16.2 8 13.6 11 10 11Z' fill='%234d8743'/></g></svg>");
+  --seed-image-0-sapling: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.4' y='15' width='1.2' height='5' fill='%236b4a2b'/><path d='M10 6L14 15H6Z' fill='%23336b3f'/><path d='M10 6L14 15H10Z' fill='%23295a34'/></svg>");
+  --seed-image-0-young: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.2' y='16' width='1.6' height='4' fill='%236b4a2b'/><path d='M10 3L14 9.5H12L15.5 16H4.5L8 9.5H6Z' fill='%23336b3f'/><path d='M10 3L14 9.5H12L15.5 16H10Z' fill='%23295a34'/></svg>");
+  --seed-image-1-sapling: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.5' y='12' width='1' height='8' fill='%236b4a2b'/><circle cx='10' cy='10' r='3.2' fill='%234d8743'/><circle cx='8.8' cy='10.9' r='1.8' fill='%233f733a'/><circle cx='10.9' cy='8.8' r='1.3' fill='%2367a95a'/></svg>");
+  --seed-image-1-young: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.2' y='12' width='1.6' height='8' fill='%236b4a2b'/><circle cx='10' cy='9' r='4.8' fill='%234d8743'/><circle cx='7.6' cy='10.6' r='2.7' fill='%233f733a'/><circle cx='12.5' cy='10.2' r='2.8' fill='%235a9a4e'/><circle cx='9.3' cy='6.8' r='1.8' fill='%2367a95a'/></svg>");
+  --seed-image-2-sapling: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.5' y='12' width='1' height='8' fill='%23ddd5c0'/><rect x='9.5' y='16' width='1' height='0.6' fill='%23333'/><ellipse cx='10' cy='9.5' rx='2.6' ry='3.8' fill='%238db45c'/><ellipse cx='10.8' cy='8.7' rx='1' ry='1.8' fill='%23a3c873'/></svg>");
+  --seed-image-2-young: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9.3' y='11' width='1.4' height='9' fill='%23ddd5c0'/><rect x='9.3' y='14' width='1.4' height='0.7' fill='%23333'/><rect x='9.3' y='17.2' width='1.4' height='0.6' fill='%23333'/><ellipse cx='10' cy='8.5' rx='3.6' ry='5.6' fill='%238db45c'/><ellipse cx='11.1' cy='7.3' rx='1.5' ry='2.8' fill='%23a3c873'/></svg>");
+  --seed-image-3-sapling: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><circle cx='10' cy='16.6' r='3.2' fill='%23558c48'/><circle cx='7.8' cy='17.8' r='2' fill='%233a6534'/><circle cx='12.2' cy='17.8' r='2' fill='%23436f3b'/></svg>");
+  --seed-image-3-young: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><circle cx='7' cy='15.6' r='3.6' fill='%233a6534'/><circle cx='13' cy='15.6' r='3.6' fill='%23436f3b'/><circle cx='10' cy='13.2' r='4.2' fill='%23558c48'/><circle cx='11.5' cy='13.8' r='0.9' fill='%23c25b4a'/></svg>");
   --board-seed-fill: transparent;
   --board-seed-radius: 0;
   --board-seed-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><rect x='9' y='9' width='2' height='11' fill='%235a3d27'/><rect x='2' y='2.5' width='16' height='8' rx='1' fill='%239b6b43'/><rect x='2' y='2.5' width='16' height='1.8' rx='1' fill='%23b8845a'/><path d='M5 6.5H15M5 8.3H12' stroke='%236b4a2b' stroke-width='0.8'/></svg>");

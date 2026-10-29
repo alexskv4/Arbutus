@@ -82,16 +82,26 @@ function ThemePreview({ id }: { id: string }): React.JSX.Element {
         <span className="plot-name">woodworking</span>
         <span className="seeds" style={{ '--seed-columns': 3 } as React.CSSProperties}>
           {[0, 1, 2, 3, 1].map((variant, index) => (
-            <span key={index} className="seed" data-variant={variant} />
+            <span
+              key={index}
+              className="seed"
+              data-variant={variant}
+              data-growth={[3, 1, 2, 0, 2][index]}
+            />
           ))}
-          <span className="seed board-seed" />
+          <span className="seed board-seed" data-growth={2} />
         </span>
       </span>
       <span className="plot">
         <span className="plot-name">synths</span>
         <span className="seeds" style={{ '--seed-columns': 2 } as React.CSSProperties}>
           {[2, 3, 0].map((variant, index) => (
-            <span key={index} className="seed" data-variant={variant} />
+            <span
+              key={index}
+              className="seed"
+              data-variant={variant}
+              data-growth={[1, 3, 2][index]}
+            />
           ))}
         </span>
       </span>

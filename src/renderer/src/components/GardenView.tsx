@@ -3,7 +3,7 @@ import type { TreeNode } from '../../../shared/types'
 import { IDENTITY, wheelZoom, zoomAround, type Camera } from '../camera'
 import { messageOf } from '../errors'
 import { handOff, takeHandoff } from '../zoom'
-import { seedName, seedVariant } from '../files'
+import { growth, seedName, seedVariant } from '../files'
 import { GREENHOUSE } from '../greenhouse/habits'
 import ConfirmDialog from './ConfirmDialog'
 import {
@@ -1325,6 +1325,7 @@ interface SeedsProps {
 
 function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
   // A roughly square grid, so a plot's area grows with the number of notes in it.
+  // Each column and row is as big as its biggest tree (see .seeds).
   const columns = Math.ceil(Math.sqrt(notes.length))
 
   return (
@@ -1338,6 +1339,7 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
             className={note.kind === 'board' ? 'seed board-seed' : 'seed'}
             data-path={note.path}
             data-variant={seedVariant(note.path)}
+            data-growth={growth(note.kind, note.size)}
             aria-label={name}
             onClick={(event) => {
               event.stopPropagation()

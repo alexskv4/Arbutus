@@ -9,10 +9,11 @@ import { GREENHOUSE } from './greenhouse/habits'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
 import Settings from './components/Settings'
-import { isBoard } from './files'
+import { growth, isBoard } from './files'
+import { saved } from './useAutosave'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
 import { retile } from './retile'
-import { crossfade, zoomBetween, zoomSeed } from './zoom'
+import { crossfade, still, zoomBetween, zoomSeed } from './zoom'
 
 // A place you can be: a plot shown in the garden view, or a seed (tree or board) open.
 interface Place {
@@ -42,6 +43,16 @@ function findFolder(nodes: TreeNode[], path: string): TreeNode[] | null {
     if (path.startsWith(node.path + '/')) return findFolder(node.children ?? [], path)
   }
   return null
+}
+
+// Every seed's stage of growth, as one string: whether any seed has grown or
+// shrunk into another stage.
+function growthOf(nodes: TreeNode[]): string {
+  return nodes
+    .map((node) =>
+      node.kind === 'folder' ? `(${growthOf(node.children ?? [])})` : growth(node.kind, node.size)
+    )
+    .join('')
 }
 
 function App(): React.JSX.Element {
@@ -150,6 +161,29 @@ function App(): React.JSX.Element {
   useEffect(() => {
     localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? 'open' : 'closed')
   }, [sidebarOpen])
+
+  // Back in the garden from a tree or board: what was written in it may have grown
+  // it into its next stage. Once its last save is on disk and the zoom back out has
+  // finished, the garden re-tiles round it. Only if it did: a new tree lays the whole
+  // garden out again.
+  const treeNow = useRef(tree)
+  useEffect(() => {
+    treeNow.current = tree
+  })
+  const leftSeed = note === null
+  useEffect(() => {
+    if (!leftSeed || !root) return
+    let stale = false
+    Promise.all([saved(), still()])
+      .then(() => window.api.listTree())
+      .then((next) => {
+        if (!stale && growthOf(next) !== growthOf(treeNow.current)) retile(() => setTree(next))
+      })
+      .catch((error) => console.error('Could not look at the garden again', error))
+    return () => {
+      stale = true
+    }
+  }, [leftSeed, root])
 
   // Ctrl+B toggles the sidebar and Ctrl+, opens settings, as in VS Code. Not when
   // something's already handled the key: in a note, Ctrl+B makes text bold.

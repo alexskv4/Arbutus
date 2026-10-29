@@ -64,6 +64,25 @@
   --seed-image-2: none;
   --seed-image-3: none;
   --seed-radius: 50%;
+  /* How big a seed stands at each stage of growth, times --seed-size: a sprout, a
+     sapling, a young tree and a fully grown one (files.ts: growth). Only a little
+     bigger each time: the pictures show most of the growing. */
+  --growth-0: 0.85;
+  --growth-1: 0.9;
+  --growth-2: 1;
+  --growth-3: 1.12;
+  /* Pictures for each stage of growth (see .seed[data-growth]). `initial` leaves
+     them unset, so a seed falls back to the tree, but a theme preview still doesn't
+     inherit the page's own theme's ones. */
+  --seed-sprout-image: initial;
+  --seed-image-0-sapling: initial;
+  --seed-image-0-young: initial;
+  --seed-image-1-sapling: initial;
+  --seed-image-1-young: initial;
+  --seed-image-2-sapling: initial;
+  --seed-image-2-young: initial;
+  --seed-image-3-sapling: initial;
+  --seed-image-3-young: initial;
   --seed-hover-scale: 1.4;
   --seed-hover-filter: none;
   --board-seed-image: none;
@@ -1046,6 +1065,15 @@ html.retiling::view-transition-new(root) {
   contain: none;
 }
 
+/* The theme's trees, but no bigger than fits the card, and not crowded together. */
+.theme-preview .seeds {
+  gap: max(var(--seed-gap), 6px);
+}
+
+.theme-preview .seed {
+  --seed-grown-size: round(calc(min(var(--seed-size), 20px) * var(--growth)), 1px);
+}
+
 .plant-panel {
   position: absolute;
   top: calc(100% + 6px);
@@ -1364,16 +1392,27 @@ html.retiling::view-transition-new(root) {
   flex: none;
 }
 
+/* Each column and row is as wide and tall as its biggest tree, and the trees in a
+   row stand on the same ground. */
 .seeds {
   display: grid;
-  grid-template-columns: repeat(var(--seed-columns), var(--seed-size));
+  grid-template-columns: repeat(var(--seed-columns), auto);
+  align-items: end;
+  justify-items: center;
   gap: var(--seed-gap);
 }
 
+/* A seed stands bigger the more it's grown (data-growth, files.ts: growth). Whole
+   pixels, so it lays out the same at every zoom and the paths don't shift. */
 .seed {
-  --seed-image: var(--seed-image-0);
-  width: var(--seed-size);
-  height: var(--seed-size);
+  --seed-tree: var(--seed-image-0);
+  --seed-sapling: var(--seed-image-0-sapling, var(--seed-tree));
+  --seed-young: var(--seed-image-0-young, var(--seed-tree));
+  --seed-image: var(--seed-tree);
+  --growth: var(--growth-2);
+  --seed-grown-size: round(calc(var(--seed-size) * var(--growth)), 1px);
+  width: var(--seed-grown-size);
+  height: var(--seed-grown-size);
   padding: 0;
   border-radius: var(--seed-radius);
   background:
@@ -1386,15 +1425,44 @@ html.retiling::view-transition-new(root) {
 }
 
 .seed[data-variant='1'] {
-  --seed-image: var(--seed-image-1);
+  --seed-tree: var(--seed-image-1);
+  --seed-sapling: var(--seed-image-1-sapling, var(--seed-tree));
+  --seed-young: var(--seed-image-1-young, var(--seed-tree));
 }
 
 .seed[data-variant='2'] {
-  --seed-image: var(--seed-image-2);
+  --seed-tree: var(--seed-image-2);
+  --seed-sapling: var(--seed-image-2-sapling, var(--seed-tree));
+  --seed-young: var(--seed-image-2-young, var(--seed-tree));
 }
 
 .seed[data-variant='3'] {
-  --seed-image: var(--seed-image-3);
+  --seed-tree: var(--seed-image-3);
+  --seed-sapling: var(--seed-image-3-sapling, var(--seed-tree));
+  --seed-young: var(--seed-image-3-young, var(--seed-tree));
+}
+
+/* Each stage of growth has its own picture, if the theme draws them: a sprout that
+   looks the same whatever it'll grow into (--seed-sprout-image), then each kind of
+   tree as a sapling and a young tree (--seed-image-N-sapling, --seed-image-N-young),
+   then the tree fully grown (--seed-image-N). A theme without them just shows the
+   tree, smaller. */
+.seed[data-growth='0'] {
+  --growth: var(--growth-0);
+  --seed-image: var(--seed-sprout-image, var(--seed-sapling));
+}
+
+.seed[data-growth='1'] {
+  --growth: var(--growth-1);
+  --seed-image: var(--seed-sapling);
+}
+
+.seed[data-growth='2'] {
+  --seed-image: var(--seed-young);
+}
+
+.seed[data-growth='3'] {
+  --growth: var(--growth-3);
 }
 
 /* Not ".board": that's the board editor's canvas, and its styles would leak in. */
