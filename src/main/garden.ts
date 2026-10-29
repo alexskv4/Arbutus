@@ -50,9 +50,12 @@ function checkName(name: string): string {
   return clean
 }
 
-// The file each kind of seed is stored as, and what a new one starts with.
+// The file each kind of seed is stored as, and what a new one starts with. A note:
+// its name as a heading, a divider under it, and an empty line to start writing on
+// (NoteEditor puts the cursor there). The blank line before the divider keeps it a
+// divider everywhere: straight under a line of text, --- can make that a heading.
 const SEED_FILES = {
-  note: { extension: '.md', initial: (name: string) => `# ${name}\n` },
+  note: { extension: '.md', initial: (name: string) => `# ${name}\n\n---\n\n` },
   board: { extension: '.canvas', initial: () => '{\n\t"nodes": [],\n\t"edges": []\n}\n' }
 }
 

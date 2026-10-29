@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { Compartment } from '@codemirror/state'
+import { Compartment, EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { blockKeys } from '../editor/blockKeys'
 import { blocks } from '../editor/blocks'
@@ -27,12 +27,20 @@ interface NoteEditorProps {
   garden: GardenAccess
 }
 
+// A note just planted, with nothing written in it yet: its heading and the divider
+// under it (garden.ts). It opens with the cursor below them, ready to write.
+const NEW_NOTE = /^# [^\n]*\n\n---\n\n$/
+
 // Render with key={path} so switching notes mounts a fresh editor,
 // and unmounting flushes any pending save for the old note.
 function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JSX.Element {
   // CodeMirror always hands back "\n" line endings. Restore the file's own
   // endings on save so we never rewrite a file just because of how it was opened.
   const eol = initialContent.includes('\r\n') ? '\r\n' : '\n'
+  const [selection] = useState(() => {
+    const text = initialContent.replace(/\r\n/g, '\n')
+    return NEW_NOTE.test(text) ? EditorSelection.cursor(text.length) : undefined
+  })
   const editor = useRef<ReactCodeMirrorRef>(null)
   // The garden lives in its own slot in the editor's state, so it can be swapped
   // when the garden changes without rebuilding the rest of the editor.
@@ -94,6 +102,7 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
         ref={editor}
         className="note-editor"
         value={initialContent}
+        selection={selection}
         onChange={(value) => save(eol === '\n' ? value : value.replace(/\n/g, eol))}
         extensions={extensions}
         theme="none"
