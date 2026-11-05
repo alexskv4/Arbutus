@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join, relative, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
 import type { FoundTask, TreeNode } from '../shared/types'
-import { relocate } from './reorganize'
+import { imagesOf, relocate, unlinkedImages } from './reorganize'
 
 let gardenRoot: string | null = null
 
@@ -243,10 +243,19 @@ export function registerGardenHandlers(): void {
     move(path, (toFolder ? toFolder + '/' : '') + path.split('/').pop())
   )
 
-  // To the Recycle Bin, never deleted outright.
-  ipcMain.handle('garden:trash', (_event, path: string) => {
+  // To the Recycle Bin, never deleted outright. A note's own images (reorganize.ts:
+  // imagesOf) go with it, rather than staying behind unused.
+  ipcMain.handle('garden:trash', async (_event, path: string) => {
     if (!path) throw new Error("The garden itself can't be thrown away.")
-    return shell.trashItem(resolveInGarden(path))
+    const images = await imagesOf(resolveInGarden('.'), path)
+    await shell.trashItem(resolveInGarden(path))
+    for (const image of images) await shell.trashItem(resolveInGarden(image))
+  })
+
+  ipcMain.handle('garden:tidy-images', async (_event, paths: string[]) => {
+    for (const image of await unlinkedImages(resolveInGarden('.'), paths)) {
+      await shell.trashItem(resolveInGarden(image))
+    }
   })
 
   protocol.handle('garden', async (request) => {

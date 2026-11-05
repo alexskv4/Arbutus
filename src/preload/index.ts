@@ -14,6 +14,7 @@ const api: GardenApi = {
   rename: (path, name) => ipcRenderer.invoke('garden:rename', path, name),
   move: (path, toFolder) => ipcRenderer.invoke('garden:move', path, toFolder),
   trash: (path) => ipcRenderer.invoke('garden:trash', path),
+  tidyImages: (paths) => ipcRenderer.invoke('garden:tidy-images', paths),
   setTitleBarColors: (color, symbolColor) =>
     ipcRenderer.send('window:title-bar', color, symbolColor)
 }

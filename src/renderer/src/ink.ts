@@ -28,13 +28,29 @@ export interface Stroke {
   box: { left: number; top: number; right: number; bottom: number }
 }
 
+// A picture on a page, under the ink. `href` links an image file, relative to the
+// note (usually one saved next to it), as written in the file; x, y, width and
+// height are in page units.
+export interface InkImage {
+  href: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface InkPage {
+  images: InkImage[]
   strokes: Stroke[]
   // Anything else on the page, from another program, kept as it was. Not shown.
   extra: string[]
 }
 
-export const emptyPage = (): InkPage => ({ strokes: [], extra: [] })
+export const emptyPage = (): InkPage => ({ images: [], strokes: [], extra: [] })
+
+// Whether a page has nothing on it.
+export const isBlank = (page: InkPage): boolean =>
+  !page.images.length && !page.strokes.length && !page.extra.length
 
 // What's printed on the paper. Saved on the <svg> (data-paper), and drawn on each
 // page as one path (class="rules") under the ink, so other viewers show it too.
@@ -186,7 +202,9 @@ export function parseInk(text: string): { pages: InkPage[]; paper: Paper | null 
     const page = emptyPage()
     for (const child of group.children) {
       const stroke = child.localName === 'path' && strokeOf(child)
+      const image = !stroke && child.localName === 'image' && imageOf(child)
       if (stroke) page.strokes.push(stroke)
+      else if (image) page.images.push(image)
       else if (!child.matches('rect.paper, path.rules')) {
         page.extra.push(serializer.serializeToString(child))
       }
@@ -214,6 +232,24 @@ function strokeOf(path: Element): Stroke | null {
   }
 }
 
+const XLINK = 'http://www.w3.org/1999/xlink'
+const IMAGE_ATTRIBUTES = new Set(['href', 'xlink:href', 'x', 'y', 'width', 'height'])
+
+// An <image> Garden can show and move: a link to a file (or an https address) and a
+// plain box. Anything more (a transform, an embedded data: image...) stays as it was.
+function imageOf(element: Element): InkImage | null {
+  if ([...element.attributes].some((attribute) => !IMAGE_ATTRIBUTES.has(attribute.name))) {
+    return null
+  }
+  const href = element.getAttribute('href') ?? element.getAttributeNS(XLINK, 'href') ?? ''
+  if (!href || (/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https:\/\//i.test(href))) return null
+  const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) =>
+    Number(element.getAttribute(name) ?? 0)
+  )
+  if ([x, y, width, height].some(isNaN) || width <= 0 || height <= 0) return null
+  return { href, x, y, width, height }
+}
+
 const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
@@ -239,7 +275,7 @@ function lineOf(stroke: Stroke): string {
 // The file for `pages`. Blank pages at the end are left off, but there's always one.
 export function serializeInk(pages: InkPage[], paper: Paper): string {
   let count = pages.length
-  while (count > 1 && !pages[count - 1].strokes.length && !pages[count - 1].extra.length) count--
+  while (count > 1 && isBlank(pages[count - 1])) count--
   const kept = pages.slice(0, count)
   const height = count * PAGE_HEIGHT + (count - 1) * PAGE_GAP
   const rules = rulesOf(paper)
@@ -255,6 +291,12 @@ export function serializeInk(pages: InkPage[], paper: Paper): string {
     if (rules) {
       lines.push(
         `<path class="rules" d="${rules.d}" fill="none" stroke="${RULE_COLOR}" stroke-width="${rules.width}" stroke-linecap="round"/>`
+      )
+    }
+    for (const { href, x, y, width, height } of page.images) {
+      const box = [x, y, width, height].map((value) => round(value, 1))
+      lines.push(
+        `<image href="${escape(href)}" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}"/>`
       )
     }
     for (const stroke of page.strokes) lines.push(lineOf(stroke))

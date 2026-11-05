@@ -10,6 +10,14 @@ const IMAGE = /!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)/g
 export function imageUrl(notePath: string, src: string): string | null {
   const link = src.replace(/^<|>$/g, '')
   if (/^https:\/\//i.test(link)) return link
+  const path = imagePath(notePath, link)
+  return path === null ? null : gardenUrl(path)
+}
+
+// The garden path of the image a link points to, relative to the note; null for a
+// web address.
+export function imagePath(notePath: string, src: string): string | null {
+  const link = src.replace(/^<|>$/g, '')
   if (/^[a-z][a-z0-9+.-]*:/i.test(link)) return null
 
   let decoded: string
@@ -23,7 +31,7 @@ export function imageUrl(notePath: string, src: string): string | null {
     if (part === '..') parts.pop()
     else if (part && part !== '.') parts.push(part)
   }
-  return gardenUrl(parts.join('/'))
+  return parts.join('/')
 }
 
 class ImageWidget extends WidgetType {
@@ -77,6 +85,31 @@ function imagePreviews(notePath: string): Extension {
   })
 }
 
+// The image files among `list` (pasted or dropped).
+export const imageFiles = (list: FileList | undefined | null): File[] =>
+  [...(list ?? [])].filter((file) => file.type.startsWith('image/'))
+
+// Saves an image file next to the note (or board) at `notePath`. Resolves to its
+// garden path.
+export async function saveImage(notePath: string, file: File): Promise<string> {
+  // Pasted screenshots all arrive as "image.png"; name those after the note.
+  const noteName = seedName(notePath.split('/').pop()!)
+  const name = file.name && file.name !== 'image.png' ? file.name : `${noteName}.png`
+  return window.api.attach(folderOf(notePath), name, new Uint8Array(await file.arrayBuffer()))
+}
+
+// An image file's size in pixels, or null if it can't be read (SVG, for one).
+export async function imageSize(file: File): Promise<{ width: number; height: number } | null> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const size = { width: bitmap.width, height: bitmap.height }
+    bitmap.close()
+    return size
+  } catch {
+    return null
+  }
+}
+
 // Saves image files next to the note and links each one in at `at`, on its own line.
 export async function insertImages(
   view: EditorView,
@@ -84,13 +117,9 @@ export async function insertImages(
   files: File[],
   at: number
 ): Promise<void> {
-  const folder = folderOf(notePath)
-  const noteName = seedName(notePath.split('/').pop()!)
   const links: string[] = []
   for (const file of files) {
-    // Pasted screenshots all arrive as "image.png"; name those after the note.
-    const name = file.name && file.name !== 'image.png' ? file.name : `${noteName}.png`
-    const path = await window.api.attach(folder, name, new Uint8Array(await file.arrayBuffer()))
+    const path = await saveImage(notePath, file)
     const fileName = path.split('/').pop()!
     links.push(`![${fileName.replace(/\.[^.]+$/, '')}](${fileName})`)
   }
@@ -105,19 +134,16 @@ function imageInput(notePath: string): Extension {
   const insert = (view: EditorView, files: File[], at: number): Promise<void> =>
     insertImages(view, notePath, files, at)
 
-  const images = (list: FileList | undefined | null): File[] =>
-    [...(list ?? [])].filter((file) => file.type.startsWith('image/'))
-
   return EditorView.domEventHandlers({
     paste(event, view) {
-      const files = images(event.clipboardData?.files)
+      const files = imageFiles(event.clipboardData?.files)
       if (files.length === 0) return false
       event.preventDefault()
       insert(view, files, view.state.selection.main.head).catch(console.error)
       return true
     },
     drop(event, view) {
-      const files = images(event.dataTransfer?.files)
+      const files = imageFiles(event.dataTransfer?.files)
       if (files.length === 0) return false
       event.preventDefault()
       const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.doc.length

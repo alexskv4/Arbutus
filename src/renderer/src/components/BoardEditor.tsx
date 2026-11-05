@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 // The board's camera isn't saved; JSON Canvas has no place for it.
 import { wheelZoom, zoomAround, type Camera } from '../camera'
 import type { GardenAccess } from '../editor/links'
-import { folderOf, gardenUrl, seedName } from '../files'
+import { imageFiles, imageSize, saveImage } from '../editor/images'
+import { gardenUrl } from '../files'
 import ArrangeBar, { type Arrangement } from './ArrangeBar'
 import { CardMarkdown, CardTextEditor } from './CardText'
 import { today } from '../greenhouse/dates'
@@ -296,18 +297,6 @@ function canScroll(target: Element, deltaY: number): boolean {
   if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return false
   if (deltaY > 0) return scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1
   return deltaY < 0 && scroller.scrollTop > 0
-}
-
-async function imageSize(file: File): Promise<{ width: number; height: number }> {
-  try {
-    const bitmap = await createImageBitmap(file)
-    const size = { width: bitmap.width, height: bitmap.height }
-    bitmap.close()
-    return size
-  } catch {
-    // createImageBitmap can't read every format (SVG, for one).
-    return { width: NEW_IMAGE_SIZE, height: NEW_IMAGE_SIZE }
-  }
 }
 
 // The camera that shows every card, centred, never zoomed in past 100%.
@@ -994,17 +983,14 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
 
   // Saves image files next to the board and adds a card for each, cascading from `at`.
   const addImages = async (files: File[], at: Point): Promise<void> => {
-    const boardName = seedName(path.split('/').pop() ?? 'board')
     const added: CanvasNode[] = []
     for (const [index, image] of files.entries()) {
-      // Pasted screenshots all arrive as "image.png"; name those after the board.
-      const name = image.name && image.name !== 'image.png' ? image.name : `${boardName}.png`
-      const saved = await window.api.attach(
-        folderOf(path),
-        name,
-        new Uint8Array(await image.arrayBuffer())
-      )
-      const { width, height } = await imageSize(image)
+      const saved = await saveImage(path, image)
+      // Some formats (SVG, for one) can't be measured.
+      const { width, height } = (await imageSize(image)) ?? {
+        width: NEW_IMAGE_SIZE,
+        height: NEW_IMAGE_SIZE
+      }
       const scale = Math.min(1, NEW_IMAGE_SIZE / Math.max(width, height))
       added.push({
         id: newId(),
@@ -1019,9 +1005,6 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
     update((all) => [...all, ...added])
     setSelected(added.map((node) => node.id))
   }
-
-  const imagesIn = (list: FileList | undefined | null): File[] =>
-    [...(list ?? [])].filter((item) => item.type.startsWith('image/'))
 
   // The selection, and everything inside any group in it.
   const copiedNodes = (): CanvasNode[] => {
@@ -1083,7 +1066,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       const target = event.target as HTMLElement
       if (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName)) return
       const center = viewCenter()
-      const files = imagesIn(event.clipboardData?.files)
+      const files = imageFiles(event.clipboardData?.files)
       if (files.length > 0) {
         event.preventDefault()
         addImages(files, {
@@ -1181,7 +1164,7 @@ function Board({ path, file, garden }: BoardProps): React.JSX.Element {
       onKeyDown={onKeyDown}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
-        const files = imagesIn(event.dataTransfer.files)
+        const files = imageFiles(event.dataTransfer.files)
         if (files.length === 0) return
         event.preventDefault()
         addImages(files, toBoard(event.clientX, event.clientY)).catch(console.error)

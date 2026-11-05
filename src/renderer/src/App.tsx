@@ -249,7 +249,7 @@ function App(): React.JSX.Element {
       const target = event.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
       const open =
-        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu'
+        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu, .ink-selection'
       if (document.querySelector(open)) return
       goUpRef.current()
     }

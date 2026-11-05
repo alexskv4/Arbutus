@@ -41,8 +41,11 @@ export interface GardenApi {
   // overwrites. Resolves to its new path.
   rename: (path: string, name: string) => Promise<string>
   move: (path: string, toFolder: string) => Promise<string>
-  // To the Recycle Bin.
+  // To the Recycle Bin, with a note's own images.
   trash: (path: string) => Promise<void>
+  // Of these images (ones a note used to link), puts the ones nothing in the garden
+  // links any more in the Recycle Bin.
+  tidyImages: (paths: string[]) => Promise<void>
   // Colours the window's own buttons (minimise, maximise, close) to match the
   // theme: the bar behind them, and the symbols.
   setTitleBarColors: (color: string, symbolColor: string) => void

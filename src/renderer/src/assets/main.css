@@ -1718,6 +1718,23 @@ html.retiling::view-transition-new(root) {
   cursor: cell;
 }
 
+.ink-scroll.selecting {
+  cursor: default;
+}
+
+/* The selected image: outlined, with a handle at each corner to resize it by. */
+.ink-selection {
+  stroke: var(--card-selected);
+}
+
+.ink-selection rect {
+  fill: none;
+}
+
+.ink-selection circle {
+  fill: var(--ink-paper);
+}
+
 /* Room to either side of the pages (--ink-pan-room, of the view's width), so they
    can be pulled away from the edge of the screen your hand rests on. The pages
    still fit the view between it. Zoomed in past the view's width, pages start at
@@ -1762,13 +1779,22 @@ html.retiling::view-transition-new(root) {
   display: flex;
 }
 
-.ink-paper-icon {
+.ink-paper-icon,
+.ink-icon {
   width: 16px;
   height: 16px;
   flex: none;
   fill: none;
   stroke: currentColor;
   stroke-width: 1;
+}
+
+/* An image whose file is missing: where it was, as an empty dashed box. */
+.ink-image-broken {
+  fill: none;
+  stroke: var(--ink-rule);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
 }
 
 .ink-paper-icon .dots {
