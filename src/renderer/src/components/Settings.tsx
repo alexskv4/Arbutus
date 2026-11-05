@@ -103,6 +103,7 @@ function ThemePreview({ id }: { id: string }): React.JSX.Element {
               data-growth={[1, 3, 2][index]}
             />
           ))}
+          <span className="seed ink-seed" data-variant={0} data-growth={3} />
         </span>
       </span>
     </span>

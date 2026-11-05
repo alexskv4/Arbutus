@@ -61,7 +61,7 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 const OPENABLE = /^(https?:|mailto:)/i
 
 // Where a relative link in `notePath` points, if it's something in the garden.
-// ".md" or ".canvas" can be left off, as other tools allow.
+// ".md", ".canvas" or ".ink.svg" can be left off, as other tools allow.
 function resolve(
   notePath: string,
   href: string,
@@ -82,7 +82,7 @@ function resolve(
   const path = parts.join('/')
   if (path === '') return { path: '', kind: 'folder' }
   const items = itemsOf(garden.tree)
-  for (const candidate of [path, `${path}.md`, `${path}.canvas`]) {
+  for (const candidate of [path, `${path}.md`, `${path}.canvas`, `${path}.ink.svg`]) {
     const item = items.get(candidate)
     if (item) return { path: candidate, kind: item.kind }
   }
@@ -105,7 +105,12 @@ function relativeHref(notePath: string, target: string, kind: Kind): string {
   return href
 }
 
-const NAMES: Record<Kind, string> = { note: 'Tree', board: 'Board', folder: 'Plot' }
+const NAMES: Record<Kind, string> = {
+  note: 'Tree',
+  board: 'Board',
+  ink: 'Handwritten note',
+  folder: 'Plot'
+}
 
 // A web address written without "https://" ("www.example.com", "example.com/page").
 const BARE_ADDRESS = /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?$/i
@@ -114,7 +119,7 @@ const BARE_ADDRESS = /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?$/i
 // "https://" added when it was left off.
 function webAddress(url: string): string | null {
   if (OPENABLE.test(url)) return url
-  if (!SCHEME.test(url) && BARE_ADDRESS.test(url) && !/\.(md|canvas)$/i.test(url)) {
+  if (!SCHEME.test(url) && BARE_ADDRESS.test(url) && !/\.(md|canvas|svg)$/i.test(url)) {
     return `https://${url}`
   }
   return null
@@ -282,7 +287,7 @@ function linkCompletion(notePath: string): Extension {
       options.push({
         label: name,
         detail: folder || 'garden',
-        type: item.kind === 'note' ? 'tree' : item.kind === 'board' ? 'board' : 'plot',
+        type: item.kind === 'folder' ? 'plot' : item.kind === 'board' ? 'board' : 'tree',
         apply: (view, _completion, from, to) => {
           // Replace "[[" and the typed name, and the "]]" auto-closed after it, if any.
           const start = from - 2

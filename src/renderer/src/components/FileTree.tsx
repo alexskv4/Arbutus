@@ -97,7 +97,13 @@ function TreeItem({
         <span className="tree-chevron" />
         <span className="tree-icon">
           <span
-            className={node.kind === 'board' ? 'tree-seed board' : 'tree-seed'}
+            className={
+              node.kind === 'board'
+                ? 'tree-seed board'
+                : node.kind === 'ink'
+                  ? 'tree-seed ink'
+                  : 'tree-seed'
+            }
             data-variant={seedVariant(node.path)}
           />
         </span>

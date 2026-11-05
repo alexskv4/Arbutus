@@ -7,6 +7,7 @@ import NavIcon from './NavIcon'
 const PLANT_LABELS: Record<TreeNode['kind'], { label: string; placeholder: string }> = {
   note: { label: 'Seed', placeholder: 'Name your seed' },
   board: { label: 'Board', placeholder: 'Name your board' },
+  ink: { label: 'Ink', placeholder: 'Name your handwritten note' },
   folder: { label: 'Plot', placeholder: 'Name your plot' }
 }
 
@@ -69,7 +70,7 @@ function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
           onKeyDown={(event) => event.key === 'Escape' && close()}
         >
           <div className="plant-kinds" role="radiogroup" aria-label="What to plant">
-            {(['note', 'board', 'folder'] as const).map((option) => (
+            {(['note', 'ink', 'board', 'folder'] as const).map((option) => (
               <button
                 key={option}
                 type="button"

@@ -5,9 +5,11 @@ export interface TreeNode {
   // Relative to the garden root, always with forward slashes.
   path: string
   // note: a .md file. board: a .canvas file (JSON Canvas, jsoncanvas.org).
-  kind: 'folder' | 'note' | 'board'
+  // ink: a handwritten note, a .ink.svg file (ink.ts).
+  kind: 'folder' | 'note' | 'board' | 'ink'
   children?: TreeNode[]
-  // Notes and boards: how big the file is, in bytes. It's what they grow by.
+  // Notes, boards and handwritten notes: how big the file is, in bytes. It's what
+  // they grow by.
   size?: number
 }
 

@@ -87,6 +87,24 @@
   --seed-hover-filter: none;
   --board-seed-image: none;
   --board-seed-fill: var(--seed-color);
+  /* Handwritten notes: a plant of their own (Arborist's ferns, Sakura's bamboo),
+     with the same stages and four kinds as trees: --ink-seed-sprout-image, then
+     --ink-seed-image-N-sapling, -N-young and -N fully grown. Unset, they're drawn
+     as trees, but in a leaf shape (--ink-seed-radius) when seeds are plain dots. */
+  --ink-seed-radius: 0 50%;
+  --ink-seed-sprout-image: initial;
+  --ink-seed-image-0: initial;
+  --ink-seed-image-1: initial;
+  --ink-seed-image-2: initial;
+  --ink-seed-image-3: initial;
+  --ink-seed-image-0-sapling: initial;
+  --ink-seed-image-0-young: initial;
+  --ink-seed-image-1-sapling: initial;
+  --ink-seed-image-1-young: initial;
+  --ink-seed-image-2-sapling: initial;
+  --ink-seed-image-2-young: initial;
+  --ink-seed-image-3-sapling: initial;
+  --ink-seed-image-3-young: initial;
 
   --seed-label-background: var(--ev-c-black-mute);
   --seed-label-text: var(--ev-c-text-1);
@@ -184,6 +202,19 @@
   --group-background: rgba(255, 255, 255, 0.02);
   --marquee-border: var(--ev-c-text-3);
   --marquee-background: rgba(255, 255, 255, 0.05);
+
+  /* Handwritten notes (InkEditor): pages of paper, and the ink's own colour (the
+     first pen). Like cards, unless a theme says otherwise. */
+  --ink-paper: var(--card-background);
+  --ink-color: var(--card-text);
+  --ink-page-width: 816px;
+  --ink-page-gap: 24px;
+  --ink-pan-room: 40%;
+  --ink-page-radius: 4px;
+  --ink-page-border: var(--card-border);
+  --ink-page-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  /* The lines, grid or dots printed on the paper: faint, under the ink. */
+  --ink-rule: color-mix(in srgb, var(--ink-color) 16%, transparent);
 
   /* The greenhouse (GreenhouseView): habits as potted plants (HabitPlant). Which
      plants: a set from plants/index.ts ('garden' or 'japanese'). Leaves fade
@@ -535,6 +566,24 @@ button {
 
 .tree-seed[data-variant='3'] {
   --seed-image: var(--seed-image-3);
+}
+
+/* Handwritten notes: the theme's own plant, fully grown (see --ink-seed-*). */
+.tree-seed.ink {
+  --seed-image: var(--ink-seed-image-0, var(--seed-image-0));
+  border-radius: var(--ink-seed-radius);
+}
+
+.tree-seed.ink[data-variant='1'] {
+  --seed-image: var(--ink-seed-image-1, var(--seed-image-1));
+}
+
+.tree-seed.ink[data-variant='2'] {
+  --seed-image: var(--ink-seed-image-2, var(--seed-image-2));
+}
+
+.tree-seed.ink[data-variant='3'] {
+  --seed-image: var(--ink-seed-image-3, var(--seed-image-3));
 }
 
 .tree-seed.board {
@@ -1465,6 +1514,37 @@ html.retiling::view-transition-new(root) {
   --growth: var(--growth-3);
 }
 
+/* Handwritten notes: the theme's own plant, through the same stages, or the trees
+   if it hasn't one (see --ink-seed-*). */
+.seed.ink-seed {
+  --seed-tree: var(--ink-seed-image-0, var(--seed-image-0));
+  --seed-sapling: var(--ink-seed-image-0-sapling, var(--seed-image-0-sapling, var(--seed-tree)));
+  --seed-young: var(--ink-seed-image-0-young, var(--seed-image-0-young, var(--seed-tree)));
+  border-radius: var(--ink-seed-radius);
+}
+
+.seed.ink-seed[data-variant='1'] {
+  --seed-tree: var(--ink-seed-image-1, var(--seed-image-1));
+  --seed-sapling: var(--ink-seed-image-1-sapling, var(--seed-image-1-sapling, var(--seed-tree)));
+  --seed-young: var(--ink-seed-image-1-young, var(--seed-image-1-young, var(--seed-tree)));
+}
+
+.seed.ink-seed[data-variant='2'] {
+  --seed-tree: var(--ink-seed-image-2, var(--seed-image-2));
+  --seed-sapling: var(--ink-seed-image-2-sapling, var(--seed-image-2-sapling, var(--seed-tree)));
+  --seed-young: var(--ink-seed-image-2-young, var(--seed-image-2-young, var(--seed-tree)));
+}
+
+.seed.ink-seed[data-variant='3'] {
+  --seed-tree: var(--ink-seed-image-3, var(--seed-image-3));
+  --seed-sapling: var(--ink-seed-image-3-sapling, var(--seed-image-3-sapling, var(--seed-tree)));
+  --seed-young: var(--ink-seed-image-3-young, var(--seed-image-3-young, var(--seed-tree)));
+}
+
+.seed.ink-seed[data-growth='0'] {
+  --seed-image: var(--ink-seed-sprout-image, var(--seed-sprout-image, var(--seed-sapling)));
+}
+
 /* Not ".board": that's the board editor's canvas, and its styles would leak in. */
 .seed.board-seed {
   --seed-image: var(--board-seed-image);
@@ -1613,6 +1693,167 @@ html.retiling::view-transition-new(root) {
   color: var(--nav-text);
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* Handwritten notes (InkEditor). The pages scroll under a canvas that shows the
+   stroke being drawn; the toolbar is the board's. touch-action: none, so the pen
+   is never taken for a scroll or a zoom: fingers scroll, by InkEditor's own hand. */
+.ink-editor {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ink-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  touch-action: none;
+  user-select: none;
+  color: var(--ink-color);
+  cursor: crosshair;
+}
+
+.ink-scroll.erasing {
+  cursor: cell;
+}
+
+/* Room to either side of the pages (--ink-pan-room, of the view's width), so they
+   can be pulled away from the edge of the screen your hand rests on. The pages
+   still fit the view between it. Zoomed in past the view's width, pages start at
+   the left of that room (safe), so all of them can be scrolled to. */
+.ink-pages {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: var(--ink-page-gap);
+  width: calc(100% + 2 * var(--ink-pan-room));
+  /* Room at the bottom, so the toolbar never sits over the last lines. */
+  padding: 24px calc(16px + var(--ink-pan-room)) 96px;
+}
+
+.ink-page {
+  display: block;
+  flex: none;
+  /* Fits the window at zoom 1 (InkEditor's pinch and Ctrl + scroll). */
+  width: calc(min(100%, var(--ink-page-width)) * var(--ink-zoom, 1));
+  height: auto;
+  aspect-ratio: 816 / 1056;
+  overflow: hidden;
+  border: 1px solid var(--ink-page-border);
+  border-radius: var(--ink-page-radius);
+  box-shadow: var(--ink-page-shadow);
+}
+
+.ink-page .paper {
+  fill: var(--ink-paper);
+}
+
+.ink-page .rules {
+  fill: none;
+  stroke: var(--ink-rule);
+  stroke-linecap: round;
+}
+
+/* The paper picker: a button in the toolbar, its menu opening above it. */
+.ink-paper-picker {
+  position: relative;
+  display: flex;
+}
+
+.ink-paper-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.ink-paper-icon .dots {
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.ink-paper-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+}
+
+.ink-paper-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--nav-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ink-paper-option:hover {
+  background: var(--color-background-mute);
+}
+
+.ink-paper-option.picked {
+  color: var(--nav-text-current);
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .ink-paper-option {
+    padding: 12px;
+  }
+}
+
+.ink-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ink-swatch > span,
+.ink-size > span {
+  display: block;
+  border-radius: 50%;
+}
+
+.ink-swatch > span {
+  width: 14px;
+  height: 14px;
+  box-shadow: 0 0 0 1px var(--panel-border);
+}
+
+.ink-size > span {
+  background: var(--nav-text);
+}
+
+/* The pen's colour and width, while the pen is picked. */
+.ink-swatch.picked,
+.ink-size.picked {
+  box-shadow: inset 0 0 0 1.5px var(--nav-text-current);
+}
+
+.ink-error {
+  padding: 24px;
+  color: var(--error-text);
 }
 
 .nav-button:not(:disabled):hover {

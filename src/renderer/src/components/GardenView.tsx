@@ -1335,8 +1335,15 @@ function Seeds({ notes, onOpen }: SeedsProps): React.JSX.Element {
         return (
           <button
             key={note.path}
-            // Boards get their own marker, so they stand out from notes.
-            className={note.kind === 'board' ? 'seed board-seed' : 'seed'}
+            // Boards and handwritten notes get their own look, so they stand out
+            // from notes.
+            className={
+              note.kind === 'board'
+                ? 'seed board-seed'
+                : note.kind === 'ink'
+                  ? 'seed ink-seed'
+                  : 'seed'
+            }
             data-path={note.path}
             data-variant={seedVariant(note.path)}
             data-growth={growth(note.kind, note.size)}

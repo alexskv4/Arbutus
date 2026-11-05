@@ -56,7 +56,18 @@ function checkName(name: string): string {
 // divider everywhere: straight under a line of text, --- can make that a heading.
 const SEED_FILES = {
   note: { extension: '.md', initial: (name: string) => `# ${name}\n\n---\n\n` },
-  board: { extension: '.canvas', initial: () => '{\n\t"nodes": [],\n\t"edges": []\n}\n' }
+  board: { extension: '.canvas', initial: () => '{\n\t"nodes": [],\n\t"edges": []\n}\n' },
+  // One blank page, as the renderer's ink.ts writes them.
+  ink: {
+    extension: '.ink.svg',
+    initial: () =>
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="816" height="1056" viewBox="0 0 816 1056">\n' +
+      '<g class="page" transform="translate(0 0)">\n' +
+      '<rect class="paper" width="816" height="1056" fill="#ffffff"/>\n' +
+      '</g>\n' +
+      '</svg>\n'
+  }
 }
 
 async function plant(folder: string, kind: TreeNode['kind'], name: string): Promise<string> {
@@ -138,6 +149,8 @@ async function readTree(root: string, dir: string): Promise<TreeNode[]> {
 
     if (entry.isDirectory()) {
       nodes.push({ name: entry.name, path, kind: 'folder', children: await readTree(root, full) })
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.ink.svg')) {
+      nodes.push({ name: entry.name, path, kind: 'ink', size: (await stat(full)).size })
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
       nodes.push({ name: entry.name, path, kind: 'note', size: (await stat(full)).size })
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.canvas')) {
@@ -216,10 +229,10 @@ export function registerGardenHandlers(): void {
     attach(folder, fileName, data)
   )
 
-  // Renaming keeps a seed's .md / .canvas, and moving keeps the name. Both update
-  // links to what moved (reorganize.ts), and resolve to the new path.
+  // Renaming keeps a seed's .md / .canvas / .ink.svg, and moving keeps the name. Both
+  // update links to what moved (reorganize.ts), and resolve to the new path.
   ipcMain.handle('garden:rename', async (_event, path: string, name: string) => {
-    const extension = path.match(/\.(md|canvas)$/i)?.[0] ?? ''
+    const extension = path.match(/\.(md|canvas|ink\.svg)$/i)?.[0] ?? ''
     const base = checkName(name).replace(new RegExp(`\\${extension || '.'}$`, 'i'), '')
     const folder = path.split('/').slice(0, -1).join('/')
     const to = (folder ? folder + '/' : '') + base + extension

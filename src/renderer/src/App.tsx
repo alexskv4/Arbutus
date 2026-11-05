@@ -8,8 +8,9 @@ import GreenhouseView from './components/GreenhouseView'
 import { GREENHOUSE } from './greenhouse/habits'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
+import InkEditor from './components/InkEditor'
 import Settings from './components/Settings'
-import { growth, isBoard } from './files'
+import { growth, isBoard, isInk } from './files'
 import { saved } from './useAutosave'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
 import { retile } from './retile'
@@ -248,7 +249,7 @@ function App(): React.JSX.Element {
       const target = event.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
       const open =
-        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete'
+        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu'
       if (document.querySelector(open)) return
       goUpRef.current()
     }
@@ -297,8 +298,9 @@ function App(): React.JSX.Element {
 
   // Follows a link to something in the garden: a tree or board opens, a plot is shown.
   const openPath = (path: string): void => {
-    if (path.toLowerCase().endsWith('.md') || isBoard(path)) selectNote(path).catch(console.error)
-    else goToFolder(path)
+    if (path.toLowerCase().endsWith('.md') || isBoard(path) || isInk(path)) {
+      selectNote(path).catch(console.error)
+    } else goToFolder(path)
   }
 
   const selectNote = async (path: string): Promise<void> => {
@@ -366,6 +368,8 @@ function App(): React.JSX.Element {
               initialContent={note.content}
               garden={{ tree, open: openPath }}
             />
+          ) : note && isInk(note.path) ? (
+            <InkEditor key={note.path} path={note.path} initialContent={note.content} />
           ) : note ? (
             <NoteEditor
               key={note.path}
