@@ -93,35 +93,48 @@ export const rulesOf = (paper: Paper): Rules | null => RULES.get(paper) ?? null
 
 const isPaper = (value: string | null): value is Paper => PAPERS.includes(value as Paper)
 
-// The outline of a stroke through `points`. `last` once the pen has lifted, so the
-// end is drawn finished rather than still on its way.
-export function outline(
-  points: number[][],
+// How much pressure changes a line's width: none at 0, from half to one and a half
+// times at 1 (perfect-freehand's thinning).
+const THINNING = 0.5
+
+// How wide (as a radius) a pen of `size` draws at `pressure`: perfect-freehand's
+// own formula, so the line drawn live (InkEditor) and the outline saved match.
+export const radiusAt = (size: number, pressure: number): number =>
+  size * (0.5 - THINNING * (0.5 - pressure))
+
+// The pressure a point is drawn with, given the point before it (null for the
+// first). A pen's own pressure jitters from one sample to the next, which makes
+// the width wobble and the edges look rough, so it's eased. A mouse has none, so
+// it's made up from the speed, as perfect-freehand does: faster, thinner. Worked
+// out once, as each point comes in, and saved with it: the stroke never changes
+// shape after it's drawn.
+export function pressureAt(
+  before: number[] | null,
+  x: number,
+  y: number,
+  raw: number,
   size: number,
-  simulated: boolean,
-  last: boolean
-): string {
-  const shape = getStroke(simulated ? points : steadied(points), {
-    size,
-    thinning: 0.5,
-    smoothing: 0.5,
-    // Low: streamlining smooths by trailing behind the pen, which feels like lag.
-    streamline: 0.2,
-    simulatePressure: simulated,
-    last
-  })
-  return pathOf(shape)
+  simulated: boolean
+): number {
+  if (!before) return simulated ? 0.5 : raw
+  if (!simulated) return before[2] + (raw - before[2]) * 0.3
+  const speed = Math.min(1, Math.hypot(x - before[0], y - before[1]) / size)
+  return Math.min(1, before[2] + (Math.min(1, 1 - speed) - before[2]) * (speed * 0.275))
 }
 
-// A pen's pressure jitters from one sample to the next, which makes the line's
-// width wobble and its edges look rough. Eased out here, so only real changes in
-// how hard you press show; where the line goes is left as the pen drew it.
-function steadied(points: number[][]): number[][] {
-  let pressure = points[0]?.[2] ?? 0.5
-  return points.map(([x, y, p]) => {
-    pressure += (p - pressure) * 0.3
-    return [x, y, pressure]
+// The outline of a finished stroke through `points` (each with the pressure it was
+// drawn with: pressureAt). Exactly through the points, not smoothed behind them
+// (streamline 0), so it lands where the live line was drawn.
+export function outline(points: number[][], size: number): string {
+  const shape = getStroke(points, {
+    size,
+    thinning: THINNING,
+    smoothing: 0.5,
+    streamline: 0,
+    simulatePressure: false,
+    last: true
   })
+  return pathOf(shape)
 }
 
 // A closed, smooth path round an outline's points: from midpoint to midpoint, each
@@ -151,7 +164,7 @@ export function makeStroke(
     color,
     size,
     simulated,
-    d: outline(points, size, simulated, true),
+    d: outline(points, size),
     box: boxOf(points, size)
   }
 }

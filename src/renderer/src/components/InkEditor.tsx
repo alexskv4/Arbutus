@@ -16,7 +16,8 @@ import {
   INK,
   isBlank,
   makeStroke,
-  outline,
+  pressureAt,
+  radiusAt,
   PAGE_HEIGHT,
   PAGE_WIDTH,
   PAPERS,
@@ -78,7 +79,13 @@ type Gesture =
       kind: 'draw'
       id: number
       page: number
+      // [x, y, pressure as drawn] (pressureAt).
       points: number[][]
+      // The line's edges either side of each point but the newest, for drawing it
+      // live: worked out once each, when the point after it settles the line's
+      // direction there, and never moved after.
+      left: number[][]
+      right: number[][]
       color: string
       // The colour as the screen draws it (the theme's, for INK).
       shown: string
@@ -134,6 +141,19 @@ function makeScale(): Scale {
       return () => listeners.delete(listener)
     }
   }
+}
+
+// The line's edges either side of `point`, as wide as the pen draws there, square
+// to the way it goes from `from` to `to` (the points either side of it).
+function edgesAt(point: number[], from: number[], to: number[], size: number): number[][] {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+  const length = Math.hypot(dx, dy) || 1
+  const radius = radiusAt(size, point[2])
+  const [nx, ny] = [(-dy / length) * radius, (dx / length) * radius]
+  return [
+    [point[0] + nx, point[1] + ny],
+    [point[0] - nx, point[1] - ny]
+  ]
 }
 
 // An image's corners, clockwise from the top left.
@@ -206,9 +226,6 @@ function PaperIcon({ paper }: { paper: Paper }): React.JSX.Element {
     </svg>
   )
 }
-
-// How wide perfect-freehand draws a pen of `size` at `pressure` (ink.ts's thinning).
-const widthAt = (size: number, pressure: number): number => size * (1 - 1.2 * (0.5 - pressure))
 
 interface InkEditorProps {
   path: string
@@ -586,13 +603,16 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
 
-  // Draws the stroke so far, and `ahead` (where the pen is predicted to go next).
-  const drawLive = (stroke: Extract<Gesture, { kind: 'draw' }>, ahead: number[][]): void => {
-    const canvas = live.current
+  // Draws the stroke so far as one shape: its edges (settled point by point, and
+  // never moved after: addPoint), round at both ends. Only the tip, at the newest
+  // point, changes from one draw to the next, so the line doesn't shift as it
+  // grows. Exactly through the points, with nothing smoothing it from behind, so
+  // the line is right under the pen.
+  const drawLive = (stroke: Extract<Gesture, { kind: 'draw' }>): void => {
     const ctx = context.current
     const rect = pageEls.current[stroke.page]?.getBoundingClientRect()
-    if (!canvas || !ctx || !rect) return
-    const area = canvas.getBoundingClientRect()
+    const area = live.current?.getBoundingClientRect()
+    if (!ctx || !rect || !area) return
     const scale = rect.width / PAGE_WIDTH
     const dpr = devicePixelRatio
     clearLive()
@@ -609,15 +629,54 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     ctx.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT)
     ctx.clip()
     ctx.fillStyle = stroke.shown
-    ctx.fill(
-      new Path2D(outline([...stroke.points, ...ahead], stroke.size, stroke.simulated, false))
-    )
+    const { points, left, right, size } = stroke
+    const [first, tip] = [points[0], points[points.length - 1]]
+    // One outline, filled once: themes' ink can be see-through, and where two
+    // fills overlapped it would show darker.
+    ctx.beginPath()
+    if (points.length === 1) {
+      ctx.arc(first[0], first[1], radiusAt(size, first[2]), 0, 2 * Math.PI)
+    } else {
+      const [tipLeft] = edgesAt(tip, points[points.length - 2], tip, size)
+      // Half round the end, from the left edge to the right, by way of the front.
+      const roundEnd = (at: number[], from: number[]): void => {
+        const angle = Math.atan2(from[1] - at[1], from[0] - at[0])
+        ctx.arc(at[0], at[1], radiusAt(size, at[2]), angle, angle - Math.PI, true)
+      }
+      ctx.moveTo(left[0][0], left[0][1])
+      for (const [x, y] of left) ctx.lineTo(x, y)
+      ctx.lineTo(tipLeft[0], tipLeft[1])
+      roundEnd(tip, tipLeft)
+      for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1])
+      roundEnd(first, right[0])
+      ctx.closePath()
+    }
+    ctx.fill()
     ctx.restore()
   }
 
-  const pointOf = (event: PointerEvent, page: number): number[] | null => {
-    const at = onPage(page, event.clientX, event.clientY)
-    return at && [...at, event.pointerType === 'pen' ? event.pressure : 0.5]
+  // Adds where `event` is to the stroke, with the pressure it's drawn with. The
+  // point before it now knows which way the line goes through it, so its edges are
+  // settled.
+  const addPoint = (stroke: Extract<Gesture, { kind: 'draw' }>, event: PointerEvent): void => {
+    const at = onPage(stroke.page, event.clientX, event.clientY)
+    if (!at) return
+    const { points, size } = stroke
+    const before = points[points.length - 1] ?? null
+    if (before && before[0] === at[0] && before[1] === at[1]) return
+    const raw = event.pointerType === 'pen' ? event.pressure : 0.5
+    const pressure = pressureAt(before, at[0], at[1], raw, size, stroke.simulated)
+    points.push([at[0], at[1], pressure])
+    const n = points.length
+    if (n < 2) return
+    const [edgeLeft, edgeRight] = edgesAt(
+      points[n - 2],
+      points[Math.max(0, n - 3)],
+      points[n - 1],
+      size
+    )
+    stroke.left.push(edgeLeft)
+    stroke.right.push(edgeRight)
   }
 
   // Takes away every stroke the eraser touches on its way from where it last was to
@@ -838,21 +897,27 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       return
     }
     const page = pageAt(event.clientX, event.clientY)
-    const point = page >= 0 && pointOf(native, page)
-    if (!point) return
-    const shown = tools.color === INK ? getComputedStyle(target).color : tools.color
-    const stroke: Gesture = {
+    if (page < 0) return
+    // The theme's ink colour as the page draws it, so the line doesn't change colour
+    // when the pen lifts and the page takes it over.
+    const pageEl = pageEls.current[page]
+    const shown = tools.color === INK && pageEl ? getComputedStyle(pageEl).color : tools.color
+    const stroke: Extract<Gesture, { kind: 'draw' }> = {
       kind: 'draw',
       id: event.pointerId,
       page,
-      points: [point],
+      points: [],
+      left: [],
+      right: [],
       color: tools.color,
       shown,
       size: tools.size,
       simulated: event.pointerType !== 'pen'
     }
+    addPoint(stroke, native)
+    if (!stroke.points.length) return
     gesture.current = stroke
-    drawLive(stroke, [])
+    drawLive(stroke)
   }
 
   const onPointerMove = (event: React.PointerEvent): void => {
@@ -888,23 +953,16 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     } else if (current.kind === 'erase') {
       for (const sample of all) erase(current, sample.clientX, sample.clientY)
     } else {
-      for (const sample of all) {
-        const point = pointOf(sample, current.page)
-        if (point) current.points.push(point)
-      }
-      // With the Ink API the system draws ahead of the pen; without it, guess.
-      const ahead = presenter.current
-        ? []
-        : (native.getPredictedEvents?.() ?? [])
-            .map((sample) => pointOf(sample, current.page))
-            .filter((point): point is number[] => point !== null)
-      drawLive(current, ahead)
+      for (const sample of all) addPoint(current, sample)
+      drawLive(current)
+      // The system carries the line on from here to wherever the pen is by the
+      // time the screen updates, as wide as the line is here.
       const rect = pageEls.current[current.page]?.getBoundingClientRect()
       const last = current.points[current.points.length - 1]
       if (presenter.current && rect) {
         presenter.current.updateInkTrailStartPoint(native, {
           color: current.shown,
-          diameter: Math.max(1, widthAt(current.size, last[2]) * (rect.width / PAGE_WIDTH))
+          diameter: Math.max(1, 2 * radiusAt(current.size, last[2]) * (rect.width / PAGE_WIDTH))
         })
       }
     }
