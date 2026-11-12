@@ -1,7 +1,9 @@
 import type { TreeNode } from '../../../shared/types'
 import { seedName } from '../files'
+import FocusTimer from './FocusTimer'
 import NavIcon from './NavIcon'
 import PlantButton from './PlantButton'
+import type { SettingsTab } from './Settings'
 
 interface NavBarProps {
   // The open note or plot, relative to the garden root. '' is the whole garden.
@@ -15,7 +17,10 @@ interface NavBarProps {
   // goes there (or back out again).
   inGreenhouse: boolean
   onGreenhouse: () => void
-  onOpenSettings: () => void
+  // Opens Settings, at `tab` if given.
+  onOpenSettings: (tab?: SettingsTab) => void
+  // Opens a note (the focus log, from the focus timer).
+  onOpenNote: (path: string) => void
   // Back and Forward through where you've been; missing when there's nowhere to go.
   onBack?: () => void
   onForward?: () => void
@@ -30,6 +35,7 @@ function NavBar({
   inGreenhouse,
   onGreenhouse,
   onOpenSettings,
+  onOpenNote,
   onBack,
   onForward
 }: NavBarProps): React.JSX.Element {
@@ -87,6 +93,7 @@ function NavBar({
       </ol>
       <div className="nav-end">
         {onPlant && <PlantButton onPlant={onPlant} />}
+        <FocusTimer onSettings={() => onOpenSettings('focus')} onOpenLog={onOpenNote} />
         <button
           className={inGreenhouse ? 'nav-button active' : 'nav-button'}
           onClick={onGreenhouse}
@@ -99,7 +106,7 @@ function NavBar({
         >
           <NavIcon name="greenhouse" />
         </button>
-        <button className="nav-button" onClick={onOpenSettings} title="Settings (Ctrl+,)">
+        <button className="nav-button" onClick={() => onOpenSettings()} title="Settings (Ctrl+,)">
           <NavIcon name="settings" />
         </button>
       </div>

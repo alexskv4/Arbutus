@@ -9,11 +9,12 @@ import { GREENHOUSE } from './greenhouse/habits'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
 import InkEditor from './components/InkEditor'
-import Settings from './components/Settings'
+import Settings, { type SettingsTab } from './components/Settings'
 import { growth, isBoard, isInk } from './files'
 import { saved } from './useAutosave'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
 import { retile } from './retile'
+import { gardenOpened, whenLogCreated } from './focusLog'
 import { crossfade, still, zoomBetween, zoomSeed } from './zoom'
 
 // A place you can be: a plot shown in the garden view, or a seed (tree or board) open.
@@ -68,7 +69,8 @@ function App(): React.JSX.Element {
     () => localStorage.getItem(SIDEBAR_KEY) !== 'closed'
   )
 
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Settings, if open: at which tab.
+  const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null)
   const [theme, setTheme] = useState(savedTheme)
   // Where you've been, for Back and Forward; `at` is where you are now.
   const [history, setHistory] = useState<{ places: Place[]; at: number }>(START)
@@ -196,7 +198,7 @@ function App(): React.JSX.Element {
         toggleSidebar()
       } else if (event.key === ',') {
         event.preventDefault()
-        setSettingsOpen(true)
+        setSettingsOpen((open) => open ?? 'themes')
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -206,6 +208,8 @@ function App(): React.JSX.Element {
   const showGarden = async (path: string): Promise<void> => {
     setRoot(path)
     setTree(await window.api.listTree())
+    // The focus log's in this garden: read it, and write any focus waiting for it.
+    gardenOpened().catch(console.error)
     setNote(null)
     setFolder('')
     setHistory(START)
@@ -249,7 +253,7 @@ function App(): React.JSX.Element {
       const target = event.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
       const open =
-        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu, .ink-selection'
+        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu, .ink-selection, .focus-panel'
       if (document.querySelector(open)) return
       goUpRef.current()
     }
@@ -261,6 +265,13 @@ function App(): React.JSX.Element {
     const chosen = await window.api.openGarden()
     if (chosen) await showGarden(chosen)
   }
+
+  // The focus log appears in the garden when it's first written.
+  useEffect(() => {
+    whenLogCreated(() => {
+      window.api.listTree().then((next) => retile(() => setTree(next)), console.error)
+    })
+  }, [])
 
   useEffect(() => {
     window.api.restoreGarden().then((path) => {
@@ -356,7 +367,8 @@ function App(): React.JSX.Element {
           onPlant={note || folder === GREENHOUSE ? undefined : plant}
           inGreenhouse={inGreenhouse}
           onGreenhouse={() => (inGreenhouse ? leaveGreenhouse() : goToFolder(GREENHOUSE))}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={(tab = 'themes') => setSettingsOpen(tab)}
+          onOpenNote={selectNote}
           onBack={history.at > 0 ? () => travel(-1) : undefined}
           onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}
         />
@@ -417,11 +429,12 @@ function App(): React.JSX.Element {
       </main>
       {settingsOpen && (
         <Settings
+          tab={settingsOpen}
           theme={theme}
           onTheme={chooseTheme}
           paths={paths}
           onPaths={choosePaths}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsOpen(null)}
         />
       )}
     </div>

@@ -216,6 +216,15 @@
   /* The lines, grid or dots printed on the paper: faint, under the ink. */
   --ink-rule: color-mix(in srgb, var(--ink-color) 16%, transparent);
 
+  /* The focus timer (FocusTimer): its tomatoes, green until they ripen, and the
+     ring round how far through a session is: ripening for focus, leafy on a break. */
+  --tomato-ripe: #d9533f;
+  --tomato-unripe: #8db35a;
+  --tomato-leaf: #4f8a3c;
+  --focus-ring-track: color-mix(in srgb, var(--nav-text) 22%, transparent);
+  --focus-ring-focus: var(--tomato-ripe);
+  --focus-ring-break: var(--tomato-leaf);
+
   /* The greenhouse (GreenhouseView): habits as potted plants (HabitPlant). Which
      plants: a set from plants/index.ts ('garden' or 'japanese'). Leaves fade
      towards --habit-leaf-dry the thirstier a plant gets. */
@@ -994,6 +1003,36 @@ html.retiling::view-transition-new(root) {
 }
 
 /* An on/off setting: its name and what it does, and a switch. */
+/* A setting that only applies when another's on (Keep chiming, under Chime). */
+.settings-switch-row.disabled,
+.settings-chimes.disabled {
+  opacity: 0.5;
+}
+
+/* Which chime, under the Chime switch. */
+.settings-chimes {
+  margin-top: 12px;
+}
+
+.settings-chimes .plant-kinds {
+  flex-wrap: wrap;
+}
+
+.settings-chimes .plant-kind {
+  flex: 1 0 auto;
+  min-height: 36px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.settings-chimes .settings-hint {
+  margin: 6px 0 12px;
+}
+
+.settings-switch-row.disabled .settings-switch {
+  cursor: default;
+}
+
 .settings-switch-row {
   display: flex;
   align-items: center;
@@ -2504,6 +2543,593 @@ html.retiling::view-transition-new(root) {
   stroke-width: 1.3;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* The focus timer (FocusTimer.tsx): a tomato in the nav bar, and its panel. */
+.focus {
+  position: relative;
+}
+
+.navbar .focus-button.started {
+  display: flex;
+  gap: 5px;
+  width: auto;
+  padding: 0 8px 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-button.running {
+  color: var(--nav-text-current);
+}
+
+/* The icon, ringed by how far through the session is. */
+.focus-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.focus-icon .focus-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.focus-button.started .nav-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.focus-button-time {
+  font-size: 13px;
+}
+
+.focus-ring {
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.focus-ring-track {
+  stroke: var(--focus-ring-track);
+}
+
+.focus-ring-fill {
+  stroke: var(--focus-ring-focus);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.25s linear;
+}
+
+.break .focus-ring-fill {
+  stroke: var(--focus-ring-break);
+}
+
+.tomato .fruit {
+  fill: color-mix(in oklab, var(--tomato-ripe) calc(var(--ripe, 1) * 100%), var(--tomato-unripe));
+}
+
+.tomato .calyx {
+  fill: var(--tomato-leaf);
+  stroke: var(--tomato-leaf);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.focus-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 280px;
+  padding: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+}
+
+.focus-panel .plant-kind {
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+/* The big ring, with the tomato ripening in the middle and the time under it. */
+.focus-dial {
+  position: relative;
+  width: 172px;
+  height: 172px;
+  margin: 0 auto;
+}
+
+.focus-dial .focus-ring {
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.6;
+}
+
+.focus-dial-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.focus-dial-tomato {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 2px;
+}
+
+.focus-time {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--nav-text-current);
+}
+
+.focus-phase {
+  font-size: 12px;
+  color: var(--ev-c-text-3);
+}
+
+/* This round's tomatoes: ripe for each focus session finished, faint for those to go. */
+.focus-rounds {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.focus-round {
+  width: 18px;
+  height: 18px;
+  opacity: 0.25;
+  filter: grayscale(1);
+}
+
+.focus-round.done {
+  opacity: 1;
+  filter: none;
+}
+
+.focus-controls {
+  display: flex;
+  gap: 6px;
+}
+
+/* Big enough for a finger. */
+.focus-start,
+.focus-control {
+  min-height: 36px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.focus-start {
+  flex: 1;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.focus-control {
+  padding: 0 12px;
+  color: var(--nav-text);
+  background: var(--color-background-mute);
+}
+
+.focus-control:not(:disabled):hover {
+  color: var(--nav-text-current);
+}
+
+.focus-control:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.focus-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
+  font-size: 12px;
+  color: var(--ev-c-text-3);
+}
+
+.focus-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.focus-today-tomato {
+  width: 14px;
+  height: 14px;
+}
+
+.focus-settings {
+  flex: none;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--nav-text);
+}
+
+.focus-settings:hover {
+  background: var(--color-background-mute);
+  color: var(--nav-text-current);
+}
+
+/* A session that ended rings until it's dismissed: rings ripple out from the
+   tomato, a card under it says what's next, and the window's edges glow. In the
+   colour of the session that ended. */
+.focus-button.due,
+.focus-due,
+.focus-glow {
+  --due-colour: var(--focus-ring-focus);
+}
+
+.focus-button.break-due,
+.focus-due.break-due,
+.focus-glow.break-due {
+  --due-colour: var(--focus-ring-break);
+}
+
+.focus-button.due {
+  color: var(--nav-text-current);
+}
+
+.focus-button.due .focus-icon::before,
+.focus-button.due .focus-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--due-colour);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: focus-ripple 2s ease-out infinite;
+}
+
+.focus-button.due .focus-icon::after {
+  animation-delay: 1s;
+}
+
+@keyframes focus-ripple {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.focus-due {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 12px;
+  align-items: center;
+  width: 280px;
+  padding: 14px;
+  border: 1px solid var(--due-colour);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--due-colour) 25%, transparent),
+    var(--panel-shadow);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+  animation: focus-due-in 0.25s ease-out;
+}
+
+@keyframes focus-due-in {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+.focus-due-tomato {
+  width: 40px;
+  height: 40px;
+}
+
+.focus-due-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ev-c-text-2);
+}
+
+.focus-due-text strong {
+  font-size: 15px;
+  color: var(--nav-text-current);
+}
+
+.focus-due-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+}
+
+/* Over the whole window, letting presses through: its edges breathe in and out. */
+.focus-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  box-shadow: inset 0 0 60px 6px color-mix(in srgb, var(--due-colour) 55%, transparent);
+  animation: focus-glow 2s ease-in-out infinite alternate;
+}
+
+@keyframes focus-glow {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Without the movement: still there, just still. */
+@media (prefers-reduced-motion: reduce) {
+  .focus-button.due .focus-icon::before {
+    animation: none;
+    transform: scale(1.5);
+    opacity: 0.8;
+  }
+
+  .focus-button.due .focus-icon::after {
+    display: none;
+  }
+
+  .focus-due,
+  .focus-glow {
+    animation: none;
+  }
+}
+
+/* Settings' numbers (the focus timer's lengths): a name, − box +, and the unit. */
+.settings-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.settings-number {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+}
+
+.settings-number-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-number-input button {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--color-background-mute);
+  color: var(--nav-text-current);
+  font-size: 18px;
+}
+
+.settings-number-input button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.settings-number-input input {
+  width: 56px;
+  height: 36px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--input-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: center;
+  outline: none;
+}
+
+.settings-number-input input:focus {
+  border-color: var(--plot-border-hover);
+}
+
+/* Focus tags (focusLog.ts): what focus is spent on, each in its own colour from
+   its name. Chips in the timer's panel and in Settings. */
+.focus-tag {
+  --tag: oklch(0.68 0.13 var(--tag-hue, 0));
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--tag) 70%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tag) 14%, transparent);
+  color: var(--nav-text-current);
+  font-size: 13px;
+}
+
+.focus-tag.picked {
+  border-color: var(--tag);
+  background: var(--tag);
+  color: #1b1b1b;
+  font-weight: 600;
+}
+
+.focus-tag.add {
+  border-style: dashed;
+  border-color: var(--panel-border);
+  background: none;
+  color: var(--nav-text);
+}
+
+.focus-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.focus-tag-input,
+.settings-tag-add input {
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--plot-border-hover);
+  border-radius: 16px;
+  background: var(--input-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.focus-tag-input {
+  flex: 1;
+}
+
+.focus-footer-buttons {
+  display: flex;
+  flex: none;
+}
+
+/* The time studied, by tag. */
+.focus-studied-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.focus-studied-total {
+  font-weight: 600;
+  color: var(--nav-text-current);
+}
+
+.focus-studied {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.focus-studied-row {
+  --tag: oklch(0.68 0.13 var(--tag-hue, 0));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.focus-studied-row.untagged {
+  --tag: var(--focus-ring-track);
+}
+
+.focus-studied-name {
+  overflow: hidden;
+  color: var(--nav-text-current);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-studied-time {
+  color: var(--ev-c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-studied-bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-background-mute);
+}
+
+.focus-studied-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 8px;
+  border-radius: 4px;
+  background: var(--tag);
+}
+
+.focus-studied-empty {
+  margin: 8px 0;
+  color: var(--ev-c-text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+.settings-subheading {
+  margin-top: 24px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-tags .focus-tag {
+  padding-right: 2px;
+}
+
+/* Big enough for a finger. */
+.settings-tag-remove {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--nav-text);
+  font-size: 16px;
+}
+
+.settings-tag-remove:hover {
+  background: color-mix(in srgb, var(--tag) 30%, transparent);
+  color: var(--nav-text-current);
+}
+
+.settings-tag-add {
+  display: flex;
+  gap: 6px;
+  max-width: 360px;
+}
+
+.settings-tag-add input {
+  flex: 1;
+  height: 36px;
+  font-size: 14px;
 }
 
 /* The greenhouse's plot in the garden view: glass panes instead of a fence. */

@@ -2,27 +2,41 @@
 // [data-theme='<id>'] (see arborist.css); the default theme is the base tokens.
 import './arborist.css'
 import './sakura.css'
+import type { ChimeId } from '../chimes'
 
 export interface Theme {
   id: string
   name: string
   description: string
+  // The focus timer's chime, unless Settings picks another.
+  chime: ChimeId
 }
 
 export const THEMES: Theme[] = [
-  { id: 'default', name: 'Default', description: 'Quiet greys. Dots and plain outlines.' },
+  {
+    id: 'default',
+    name: 'Default',
+    description: 'Quiet greys. Dots and plain outlines.',
+    chime: 'bell'
+  },
   {
     id: 'arborist',
     name: 'Arborist',
-    description: 'A forest garden: deep greens, woody browns, trees and fences.'
+    description: 'A forest garden: deep greens, woody browns, trees and fences.',
+    chime: 'knock'
   },
   {
     id: 'sakura',
     name: 'Sakura',
     description:
-      'A Japanese garden in blossom: soft pinks, plaster walls, torii and stepping stones.'
+      'A Japanese garden in blossom: soft pinks, plaster walls, torii and stepping stones.',
+    chime: 'windbell'
   }
 ]
+
+// A theme's chime (the default theme's, for one that isn't known).
+export const themeChime = (id: string | undefined): ChimeId =>
+  (THEMES.find((theme) => theme.id === id) ?? THEMES[0]).chime
 
 // Which theme is chosen is a viewing preference, so it lives in the app's own storage.
 const THEME_KEY = 'theme'

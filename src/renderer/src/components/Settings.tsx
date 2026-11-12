@@ -1,7 +1,26 @@
-import { useEffect } from 'react'
-import { THEMES } from '../themes'
+import { useEffect, useState } from 'react'
+import {
+  LIMITS,
+  setFocusSettings,
+  setTag,
+  useFocus,
+  useFocusSettings,
+  type FocusSettings
+} from '../focus'
+import { addTag, cleanTag, FOCUS_LOG, removeTag, tagStyle, useFocusLog } from '../focusLog'
+import { THEMES, themeChime } from '../themes'
+import { CHIMES, play } from '../chimes'
+
+export type SettingsTab = 'themes' | 'focus'
+
+const TAB_NAMES: Record<SettingsTab, string> = {
+  themes: 'Themes',
+  focus: 'Focus timer'
+}
 
 interface SettingsProps {
+  // The tab it opens at.
+  tab?: SettingsTab
   theme: string
   onTheme: (id: string) => void
   // Stone paths and gates in the garden view.
@@ -10,8 +29,17 @@ interface SettingsProps {
   onClose: () => void
 }
 
-// The settings window. One tab for now: Themes.
-function Settings({ theme, onTheme, paths, onPaths, onClose }: SettingsProps): React.JSX.Element {
+// The settings window: Themes, and the focus timer.
+function Settings({
+  tab: firstTab = 'themes',
+  theme,
+  onTheme,
+  paths,
+  onPaths,
+  onClose
+}: SettingsProps): React.JSX.Element {
+  const [tab, setTab] = useState(firstTab)
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
@@ -28,48 +56,304 @@ function Settings({ theme, onTheme, paths, onPaths, onClose }: SettingsProps): R
       <div className="settings" role="dialog" aria-modal="true" aria-label="Settings">
         <nav className="settings-tabs">
           <h1 className="settings-title">Settings</h1>
-          <button className="settings-tab active" aria-current="page">
-            Themes
-          </button>
+          {(Object.keys(TAB_NAMES) as SettingsTab[]).map((option) => (
+            <button
+              key={option}
+              className={option === tab ? 'settings-tab active' : 'settings-tab'}
+              aria-current={option === tab ? 'page' : undefined}
+              onClick={() => setTab(option)}
+            >
+              {TAB_NAMES[option]}
+            </button>
+          ))}
         </nav>
         <section className="settings-body">
           <button className="settings-close nav-button" onClick={onClose} title="Close (Esc)">
             ×
           </button>
-          <h2>Themes</h2>
-          <p className="settings-hint">How your garden looks. Applies straight away.</p>
-          <div className="theme-grid">
-            {THEMES.map((option) => (
-              <button
-                key={option.id}
-                className={option.id === theme ? 'theme-card selected' : 'theme-card'}
-                aria-pressed={option.id === theme}
-                onClick={() => onTheme(option.id)}
-              >
-                <ThemePreview id={option.id} />
-                <span className="theme-name">{option.name}</span>
-                <span className="theme-description">{option.description}</span>
-              </button>
-            ))}
-          </div>
-
-          <label className="settings-switch-row">
-            <span>
-              <span className="settings-switch-name">Stone paths and gates</span>
-              <span className="settings-switch-description">
-                Stepping-stone paths between plots, and a gate on each, in themes that draw them
-                (Arborist).
-              </span>
-            </span>
-            <button
-              className="settings-switch"
-              role="switch"
-              aria-checked={paths}
-              onClick={() => onPaths(!paths)}
-            />
-          </label>
+          {tab === 'focus' ? (
+            <FocusSettingsTab theme={theme} />
+          ) : (
+            <ThemesTab theme={theme} onTheme={onTheme} paths={paths} onPaths={onPaths} />
+          )}
         </section>
       </div>
+    </div>
+  )
+}
+
+function ThemesTab({
+  theme,
+  onTheme,
+  paths,
+  onPaths
+}: Pick<SettingsProps, 'theme' | 'onTheme' | 'paths' | 'onPaths'>): React.JSX.Element {
+  return (
+    <>
+      <h2>Themes</h2>
+      <p className="settings-hint">How your garden looks. Applies straight away.</p>
+      <div className="theme-grid">
+        {THEMES.map((option) => (
+          <button
+            key={option.id}
+            className={option.id === theme ? 'theme-card selected' : 'theme-card'}
+            aria-pressed={option.id === theme}
+            onClick={() => onTheme(option.id)}
+          >
+            <ThemePreview id={option.id} />
+            <span className="theme-name">{option.name}</span>
+            <span className="theme-description">{option.description}</span>
+          </button>
+        ))}
+      </div>
+
+      <label className="settings-switch-row">
+        <span>
+          <span className="settings-switch-name">Stone paths and gates</span>
+          <span className="settings-switch-description">
+            Stepping-stone paths between plots, and a gate on each, in themes that draw them
+            (Arborist).
+          </span>
+        </span>
+        <button
+          className="settings-switch"
+          role="switch"
+          aria-checked={paths}
+          onClick={() => onPaths(!paths)}
+        />
+      </label>
+    </>
+  )
+}
+
+const MINUTES: { key: 'focus' | 'short' | 'long' | 'rounds'; name: string; unit: string }[] = [
+  { key: 'focus', name: 'Focus', unit: 'minutes' },
+  { key: 'short', name: 'Short break', unit: 'minutes' },
+  { key: 'long', name: 'Long break', unit: 'minutes' },
+  { key: 'rounds', name: 'Long break after', unit: 'focus sessions' }
+]
+
+// The focus timer's lengths, and how it behaves.
+function FocusSettingsTab({ theme }: { theme: string }): React.JSX.Element {
+  const settings = useFocusSettings()
+  const change = (next: Partial<FocusSettings>): void => setFocusSettings({ ...settings, ...next })
+
+  return (
+    <>
+      <h2>Focus timer</h2>
+      <p className="settings-hint">
+        The tomato in the top bar: focus for a while, then a break. Each focus session you finish
+        ripens a tomato.
+      </p>
+      <div className="settings-numbers">
+        {MINUTES.map(({ key, name, unit }) => (
+          <NumberSetting
+            key={key}
+            name={name}
+            unit={unit}
+            value={settings[key]}
+            limits={LIMITS[key]}
+            onChange={(value) => change({ [key]: value })}
+          />
+        ))}
+      </div>
+      <label className="settings-switch-row">
+        <span>
+          <span className="settings-switch-name">Start the next one by itself</span>
+          <span className="settings-switch-description">
+            When a session ends, the next starts straight away: a break after focus, focus after a
+            break.
+          </span>
+        </span>
+        <button
+          className="settings-switch"
+          role="switch"
+          aria-checked={settings.autoStart}
+          onClick={() => change({ autoStart: !settings.autoStart })}
+        />
+      </label>
+      <label className="settings-switch-row">
+        <span>
+          <span className="settings-switch-name">Chime</span>
+          <span className="settings-switch-description">
+            A sound when a session ends: the theme&apos;s own, or one you pick. Windows tells you
+            too, if you&apos;re in another window.
+          </span>
+        </span>
+        <button
+          className="settings-switch"
+          role="switch"
+          aria-checked={settings.sound}
+          onClick={() => change({ sound: !settings.sound })}
+        />
+      </label>
+      <div className={settings.sound ? 'settings-chimes' : 'settings-chimes disabled'}>
+        <div className="plant-kinds" role="radiogroup" aria-label="Which chime">
+          {[{ id: 'theme' as const, name: 'Theme’s own' }, ...CHIMES].map(({ id, name }) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={settings.chime === id}
+              className={settings.chime === id ? 'plant-kind selected' : 'plant-kind'}
+              disabled={!settings.sound}
+              // Chosen, and played to hear it.
+              onClick={() => {
+                change({ chime: id })
+                play(id === 'theme' ? themeChime(theme) : id, 'down')
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <p className="settings-hint">
+          Tap one to hear it.
+          {settings.chime === 'theme' &&
+            ` This theme’s is the ${CHIMES.find((chime) => chime.id === themeChime(theme))?.name.toLowerCase()}.`}
+        </p>
+      </div>
+      <label className={settings.sound ? 'settings-switch-row' : 'settings-switch-row disabled'}>
+        <span>
+          <span className="settings-switch-name">Keep chiming</span>
+          <span className="settings-switch-description">
+            The chime again every few seconds until you dismiss it or start the next session.
+          </span>
+        </span>
+        <button
+          className="settings-switch"
+          role="switch"
+          aria-checked={settings.sound && settings.repeat}
+          disabled={!settings.sound}
+          onClick={() => change({ repeat: !settings.repeat })}
+        />
+      </label>
+      <FocusTags />
+    </>
+  )
+}
+
+// The tags focus can be spent on (a class, a project), kept in the garden's focus
+// log. Taking one off the list leaves the time logged on it.
+function FocusTags(): React.JSX.Element {
+  const log = useFocusLog()
+  const focus = useFocus()
+  const [name, setName] = useState('')
+  const add = (): void => {
+    if (!cleanTag(name)) return
+    addTag(name).catch(console.error)
+    setName('')
+  }
+
+  return (
+    <>
+      <h3 className="settings-subheading">Tags</h3>
+      <p className="settings-hint">
+        What you spend focus on, like each of your classes: pick one in the timer, and the time
+        studied is added up by tag. They&apos;re kept in &ldquo;{FOCUS_LOG.replace(/\.md$/, '')}
+        &rdquo; in your garden, with every session. Removing a tag keeps the time logged on it.
+      </p>
+      {!log ? (
+        <p className="settings-hint">Open a garden to add tags.</p>
+      ) : (
+        <>
+          <ul className="settings-tags">
+            {log.tags.map((tag) => (
+              <li key={tag} className="focus-tag" style={tagStyle(tag)}>
+                {tag}
+                <button
+                  className="settings-tag-remove"
+                  aria-label={`Remove ${tag}`}
+                  title="Remove (the time logged on it stays)"
+                  onClick={() => {
+                    if (focus.tag === tag) setTag(null)
+                    removeTag(tag).catch(console.error)
+                  }}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="settings-tag-add"
+            onSubmit={(event) => {
+              event.preventDefault()
+              add()
+            }}
+          >
+            <input
+              value={name}
+              maxLength={40}
+              placeholder="A new tag, like a class"
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button type="submit" className="focus-control" disabled={!cleanTag(name)}>
+              Add
+            </button>
+          </form>
+        </>
+      )}
+    </>
+  )
+}
+
+interface NumberSettingProps {
+  name: string
+  unit: string
+  value: number
+  limits: [number, number]
+  onChange: (value: number) => void
+}
+
+// A number to type, or to step with − and + (big enough for a finger). Typing
+// only takes effect once it's a number in range; leaving the box puts back the
+// last good one.
+function NumberSetting({
+  name,
+  unit,
+  value,
+  limits,
+  onChange
+}: NumberSettingProps): React.JSX.Element {
+  const [text, setText] = useState(String(value))
+  const [shown, setShown] = useState(value)
+  // Changed from outside (the steppers): show the new value.
+  if (shown !== value) {
+    setShown(value)
+    setText(String(value))
+  }
+  const [low, high] = limits
+  const step = (by: number): void => onChange(Math.min(high, Math.max(low, value + by)))
+  return (
+    <div className="settings-number">
+      <span className="settings-switch-name">{name}</span>
+      <span className="settings-number-input">
+        <button onClick={() => step(-1)} disabled={value <= low} aria-label={`Less ${name}`}>
+          −
+        </button>
+        <input
+          inputMode="numeric"
+          value={text}
+          aria-label={`${name}, ${unit}`}
+          onChange={(event) => {
+            setText(event.target.value)
+            const number = Number(event.target.value)
+            if (
+              event.target.value.trim() &&
+              Number.isInteger(number) &&
+              number >= low &&
+              number <= high
+            ) {
+              onChange(number)
+            }
+          }}
+          onBlur={() => setText(String(value))}
+        />
+        <button onClick={() => step(1)} disabled={value >= high} aria-label={`More ${name}`}>
+          +
+        </button>
+      </span>
+      <span className="settings-switch-description">{unit}</span>
     </div>
   )
 }

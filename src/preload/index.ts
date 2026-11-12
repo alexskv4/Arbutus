@@ -15,6 +15,12 @@ const api: GardenApi = {
   move: (path, toFolder) => ipcRenderer.invoke('garden:move', path, toFolder),
   trash: (path) => ipcRenderer.invoke('garden:trash', path),
   tidyImages: (paths) => ipcRenderer.invoke('garden:tidy-images', paths),
+  scheduleFocus: (at, message) => ipcRenderer.send('focus:schedule', at, message),
+  onFocusDue: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('focus:due', handler)
+    return () => ipcRenderer.removeListener('focus:due', handler)
+  },
   setTitleBarColors: (color, symbolColor) =>
     ipcRenderer.send('window:title-bar', color, symbolColor)
 }

@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { registerFocusHandlers } from './focus'
 import { registerGardenHandlers, registerGardenScheme } from './garden'
 
 registerGardenScheme()
@@ -68,6 +69,7 @@ app.whenReady().then(() => {
   })
 
   registerGardenHandlers()
+  registerFocusHandlers()
 
   // The page tells us its theme's colours for the window's buttons.
   ipcMain.on('window:title-bar', (event, color: unknown, symbolColor: unknown) => {
