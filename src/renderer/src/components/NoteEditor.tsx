@@ -6,6 +6,7 @@ import { EditorView } from '@codemirror/view'
 import { blockKeys } from '../editor/blockKeys'
 import { blocks } from '../editor/blocks'
 import { calloutHelp } from '../editor/calloutHelp'
+import { find } from '../editor/find'
 import { formatting } from '../editor/formatting'
 import { images } from '../editor/images'
 import { gardenFacet, links, type GardenAccess } from '../editor/links'
@@ -56,6 +57,7 @@ function NoteEditor({ path, initialContent, garden }: NoteEditorProps): React.JS
       EditorView.lineWrapping,
       editorTheme,
       formatting,
+      find,
       pointer,
       preview,
       blocks,
