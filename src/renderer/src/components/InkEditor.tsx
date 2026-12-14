@@ -35,7 +35,7 @@ import {
   type InkImage,
   type InkPage
 } from '../ink'
-import { PEN_SIZES, usePenScale } from '../penScale'
+import { PEN_SIZES, usePenScale, useToolbarPlace } from '../handwriting'
 import { THUMBNAIL_WIDTH, thumbnail } from '../thumbnails'
 import { saved, useAutosave } from '../useAutosave'
 
@@ -63,7 +63,7 @@ const copy = (strokes: Stroke[]): void => {
 }
 // How far a duplicate lands from what it's a copy of, in page units.
 const DUPLICATE_STEP = 24
-// Pen widths at full pressure, in page units, before Settings' scale (penScale.ts).
+// Pen widths at full pressure, in page units, before Settings' scale (handwriting.ts).
 const SIZES = PEN_SIZES
 const ERASER_RADIUS = 8
 // A touch this soon after the pen was near the screen is the hand resting on it.
@@ -327,6 +327,7 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
 
   const [tools, setTools] = useState(loadTools)
   const penScale = usePenScale()
+  const toolbarPlace = useToolbarPlace()
   // The toolbar's width dots follow the scale, as far as fits: the biggest no
   // more than 22px, the smallest no less than 3.
   const dotScale = Math.min(22 / (SIZES[2] * 2), Math.max(3 / (SIZES[0] * 2), penScale))
@@ -1448,7 +1449,9 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
 
   return (
     <div
-      className="ink-editor"
+      // Where the toolbar is (Settings), which the scroll rail and the pages make
+      // room for.
+      className={`ink-editor toolbar-${toolbarPlace}`}
       ref={root}
       // The page's own images aren't dragged out as files; moving them is the Select
       // tool's. And a drop that isn't image files does nothing, rather than the
@@ -1531,8 +1534,18 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
           }}
         />
       )}
-      <div className="board-toolbars" onPointerDown={(event) => event.stopPropagation()}>
-        <div className="board-toolbar" role="toolbar" aria-label="Pen">
+      <div
+        className={`board-toolbars ink-toolbars at-${toolbarPlace}`}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <div
+          className="board-toolbar"
+          role="toolbar"
+          aria-label="Pen"
+          aria-orientation={
+            toolbarPlace === 'left' || toolbarPlace === 'right' ? 'vertical' : 'horizontal'
+          }
+        >
           <button
             className={tools.tool === 'pen' ? 'nav-button wide active' : 'nav-button wide'}
             onClick={() => setTools({ ...tools, tool: 'pen' })}
@@ -1569,21 +1582,24 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
             </button>
           )}
           <span className="board-toolbar-divider" />
-          {COLORS.map((color) => (
-            <button
-              key={color}
-              className={
-                tools.tool === 'pen' && tools.color === color
-                  ? 'nav-button ink-swatch picked'
-                  : 'nav-button ink-swatch'
-              }
-              onClick={() => setTools({ ...tools, tool: 'pen', color })}
-              aria-label={color === INK ? 'Ink' : color}
-              aria-pressed={tools.color === color}
-            >
-              <span style={{ background: color === INK ? 'var(--ink-color)' : color }} />
-            </button>
-          ))}
+          {/* In a row across; two to a row when the toolbar's upright. */}
+          <div className="ink-swatches">
+            {COLORS.map((color) => (
+              <button
+                key={color}
+                className={
+                  tools.tool === 'pen' && tools.color === color
+                    ? 'nav-button ink-swatch picked'
+                    : 'nav-button ink-swatch'
+                }
+                onClick={() => setTools({ ...tools, tool: 'pen', color })}
+                aria-label={color === INK ? 'Ink' : color}
+                aria-pressed={tools.color === color}
+              >
+                <span style={{ background: color === INK ? 'var(--ink-color)' : color }} />
+              </button>
+            ))}
+          </div>
           <span className="board-toolbar-divider" />
           {SIZES.map((size) => (
             <button

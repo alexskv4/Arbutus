@@ -1151,6 +1151,40 @@ html.retiling::view-transition-new(root) {
   opacity: 0.5;
 }
 
+/* A row of choices in Settings (where the ink toolbar goes), wrapping on a narrow
+   window, each big enough for a finger. */
+.settings-choices {
+  flex-wrap: wrap;
+  max-width: 480px;
+}
+
+.settings-choices .plant-kind {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+/* A page with the toolbar along one edge. */
+.toolbar-place-icon {
+  width: 24px;
+  height: 18px;
+}
+
+.toolbar-place-icon .frame {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  opacity: 0.6;
+}
+
+.toolbar-place-icon .bar {
+  fill: currentColor;
+}
+
 /* The pen widths' slider, how big it makes them, and Reset. Tall enough to drag
    with a finger. */
 .pen-scale {
@@ -2041,6 +2075,107 @@ html.retiling::view-transition-new(root) {
   stroke-linecap: round;
 }
 
+/* A handwritten note's toolbar (the board's, InkEditor), where Settings puts it:
+   across the middle of the top or bottom, or upright down the middle of a side.
+   On the right it stands clear of the scroll rail. Above the rail, should they
+   meet in a narrow window. */
+.ink-toolbars {
+  right: auto;
+  bottom: auto;
+  z-index: 6;
+}
+
+.ink-toolbars.at-bottom {
+  bottom: 16px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.ink-toolbars.at-top {
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.ink-toolbars.at-left {
+  top: 50%;
+  left: 16px;
+  translate: 0 -50%;
+}
+
+.ink-toolbars.at-right {
+  top: 50%;
+  right: 40px;
+  translate: 0 -50%;
+}
+
+/* Upright: one thing under another, the colours two to a row, the dividers
+   across. */
+.ink-toolbars.at-left .board-toolbar,
+.ink-toolbars.at-right .board-toolbar {
+  flex-direction: column;
+}
+
+.ink-toolbars.at-left .nav-button.wide,
+.ink-toolbars.at-right .nav-button.wide {
+  width: 100%;
+  padding: 0 8px;
+}
+
+.ink-toolbars.at-left .board-toolbar-divider,
+.ink-toolbars.at-right .board-toolbar-divider {
+  width: auto;
+  height: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+}
+
+.ink-swatches {
+  display: flex;
+  gap: 2px;
+}
+
+.ink-toolbars.at-left .ink-swatches,
+.ink-toolbars.at-right .ink-swatches {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+}
+
+/* Upright, the paper button's box is as wide as the toolbar (the button in its
+   middle), so its menu opens past the toolbar's edge rather than over it. */
+.ink-toolbars.at-left .ink-paper-picker,
+.ink-toolbars.at-right .ink-paper-picker {
+  align-self: stretch;
+  justify-content: center;
+}
+
+/* The paper menu opens away from the edge the toolbar's on. */
+.ink-toolbars.at-top .ink-paper-menu {
+  top: calc(100% + 10px);
+  bottom: auto;
+}
+
+.ink-toolbars.at-left .ink-paper-menu,
+.ink-toolbars.at-right .ink-paper-menu {
+  top: 50%;
+  bottom: auto;
+  translate: 0 -50%;
+}
+
+.ink-toolbars.at-left .ink-paper-menu {
+  left: calc(100% + 10px);
+}
+
+.ink-toolbars.at-right .ink-paper-menu {
+  right: calc(100% + 10px);
+  left: auto;
+}
+
+/* With the toolbar along the top, the first page starts below it. */
+.ink-editor.toolbar-top .ink-pages {
+  padding-top: calc(24px * var(--ink-zoom, 1) + 64px);
+}
+
 /* The paper picker: a button in the toolbar, its menu opening above it. */
 .ink-paper-picker {
   position: relative;
@@ -2146,6 +2281,17 @@ html.retiling::view-transition-new(root) {
 
 .ink-rail.hidden {
   pointer-events: none;
+}
+
+/* Clear of the toolbar along the top; with it down a side, the whole height. */
+.ink-editor.toolbar-top .ink-rail {
+  top: 68px;
+  bottom: 8px;
+}
+
+.ink-editor.toolbar-left .ink-rail,
+.ink-editor.toolbar-right .ink-rail {
+  bottom: 8px;
 }
 
 .ink-rail-thumb {

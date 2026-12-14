@@ -10,7 +10,17 @@ import {
 import { addTag, cleanTag, FOCUS_LOG, removeTag, tagStyle, useFocusLog } from '../focusLog'
 import { THEMES, themeChime } from '../themes'
 import { CHIMES, play } from '../chimes'
-import { MAX_PEN_SCALE, MIN_PEN_SCALE, PEN_SIZES, setPenScale, usePenScale } from '../penScale'
+import {
+  MAX_PEN_SCALE,
+  MIN_PEN_SCALE,
+  PEN_SIZES,
+  setPenScale,
+  setToolbarPlace,
+  TOOLBAR_PLACES,
+  usePenScale,
+  useToolbarPlace,
+  type ToolbarPlace
+} from '../handwriting'
 
 export type SettingsTab = 'themes' | 'focus' | 'handwriting'
 
@@ -166,6 +176,52 @@ function HandwritingTab(): React.JSX.Element {
         </button>
       </div>
       <PenPreview scale={scale} />
+      <ToolbarPlaceSetting />
+    </>
+  )
+}
+
+const PLACE_NAMES: Record<ToolbarPlace, string> = {
+  top: 'Top',
+  bottom: 'Bottom',
+  left: 'Left',
+  right: 'Right'
+}
+
+// Where the toolbar sits in a handwritten note: each choice with a little picture
+// of a page and the bar along that edge.
+function ToolbarPlaceSetting(): React.JSX.Element {
+  const place = useToolbarPlace()
+  const bar: Record<ToolbarPlace, { x: number; y: number; width: number; height: number }> = {
+    top: { x: 6, y: 3, width: 12, height: 2.5 },
+    bottom: { x: 6, y: 12.5, width: 12, height: 2.5 },
+    left: { x: 3, y: 4, width: 2.5, height: 10 },
+    right: { x: 18.5, y: 4, width: 2.5, height: 10 }
+  }
+  return (
+    <>
+      <h3 className="settings-subheading">Toolbar</h3>
+      <p className="settings-hint">
+        Where the pen&apos;s toolbar sits. Down a side, it stands upright, out of the way of a hand
+        resting along the bottom.
+      </p>
+      <div className="plant-kinds settings-choices" role="radiogroup" aria-label="Toolbar">
+        {TOOLBAR_PLACES.map((option) => (
+          <button
+            key={option}
+            role="radio"
+            aria-checked={place === option}
+            className={place === option ? 'plant-kind selected' : 'plant-kind'}
+            onClick={() => setToolbarPlace(option)}
+          >
+            <svg className="toolbar-place-icon" viewBox="0 0 24 18" aria-hidden="true">
+              <rect className="frame" x="1" y="1" width="22" height="16" rx="2" />
+              <rect className="bar" rx="1" {...bar[option]} />
+            </svg>
+            {PLACE_NAMES[option]}
+          </button>
+        ))}
+      </div>
     </>
   )
 }
