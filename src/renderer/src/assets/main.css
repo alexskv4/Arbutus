@@ -1956,6 +1956,9 @@ html.retiling::view-transition-new(root) {
   position: absolute;
   inset: 0;
   overflow: auto;
+  /* The pages' width is measured against the view (cqw), not the strip they're
+     in, which is as wide as they are. */
+  container-type: inline-size;
   touch-action: none;
   user-select: none;
   color: var(--ink-color);
@@ -1985,24 +1988,30 @@ html.retiling::view-transition-new(root) {
 
 /* Room to either side of the pages (--ink-pan-room, of the view's width), so they
    can be pulled away from the edge of the screen your hand rests on. The pages
-   still fit the view between it. Zoomed in past the view's width, pages start at
-   the left of that room (safe), so all of them can be scrolled to. */
+   still fit the view between it. Zoomed in past the view's width, the strip grows
+   with them, so there's the same room past either edge of a page however far
+   in it's zoomed; pages start at the left of that room (safe), so all of them can
+   be scrolled to. */
 .ink-pages {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: safe center;
-  gap: var(--ink-page-gap);
-  width: calc(100% + 2 * var(--ink-pan-room));
+  /* The gap between pages, and above the first, zoom with the pages: they're the
+     same while a zoom is shown as a picture (all of it scaled) as once it's laid
+     out, so nothing jumps when it settles. */
+  gap: calc(var(--ink-page-gap) * var(--ink-zoom, 1));
+  width: max-content;
+  min-width: calc(100% + 2 * var(--ink-pan-room));
   /* Room at the bottom, so the toolbar never sits over the last lines. */
-  padding: 24px calc(16px + var(--ink-pan-room)) 96px;
+  padding: calc(24px * var(--ink-zoom, 1)) calc(16px + var(--ink-pan-room)) 96px;
 }
 
 .ink-page {
   display: block;
   flex: none;
-  /* Fits the window at zoom 1 (InkEditor's pinch and Ctrl + scroll). */
-  width: calc(min(100%, var(--ink-page-width)) * var(--ink-zoom, 1));
+  /* Fits the view, less a margin, at zoom 1 (InkEditor's pinch and Ctrl + scroll). */
+  width: calc(min(100cqw - 32px, var(--ink-page-width)) * var(--ink-zoom, 1));
   height: auto;
   aspect-ratio: 816 / 1056;
   overflow: hidden;
