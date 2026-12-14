@@ -2009,6 +2009,17 @@ html.retiling::view-transition-new(root) {
   border: 1px solid var(--ink-page-border);
   border-radius: var(--ink-page-radius);
   box-shadow: var(--ink-page-shadow);
+  /* A page off screen isn't laid out or drawn: in a long note, zooming and
+     scrolling only cost the pages in view. Its size never depends on what's on
+     it (the width and the shape of the paper), so skipping it moves nothing. */
+  content-visibility: auto;
+}
+
+/* The drawing, filling its page. */
+.ink-sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .ink-page .paper {
@@ -2100,6 +2111,69 @@ html.retiling::view-transition-new(root) {
   inset: 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+
+/* The pages' own up-and-down scroll bar is too thin for a finger or a pen: the
+   rail (.ink-rail) takes its place. The one along the bottom stays, for when the
+   pages are zoomed wider than the window. */
+.ink-scroll::-webkit-scrollbar {
+  width: 0;
+  height: var(--scrollbar-size);
+}
+
+/* The rail: a strip down the right, wide enough to take hold of, with a bar that
+   shows where you are; it widens as you hold it. Above the toolbar, not under it. */
+.ink-rail {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  bottom: 68px;
+  z-index: 5;
+  width: 32px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.ink-rail.hidden {
+  pointer-events: none;
+}
+
+.ink-rail-thumb {
+  position: absolute;
+  right: 6px;
+  width: 6px;
+  border-radius: 6px;
+  background: var(--scrollbar-thumb-hover);
+  transition:
+    width 0.12s,
+    background-color 0.12s;
+}
+
+.ink-rail:hover .ink-rail-thumb,
+.ink-rail-thumb.held {
+  width: 12px;
+  background: var(--nav-text);
+}
+
+.ink-rail:active {
+  cursor: grabbing;
+}
+
+/* Which page, beside the thumb while it's held. */
+.ink-rail-page {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 10px);
+  padding: 6px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--nav-text-current);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateY(-50%);
   pointer-events: none;
 }
 

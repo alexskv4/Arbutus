@@ -120,10 +120,22 @@ type Gesture =
   | { kind: 'lasso'; id: number; page: number; points: number[][] }
   // Where the eraser last was, on screen.
   | { kind: 'erase'; id: number; x: number; y: number; recorded: boolean }
-  | { kind: 'scroll'; id: number; x: number; y: number; time: number; vx: number; vy: number }
-  // Two fingers: `id` and `other`. The spot on the page that was between them stays
-  // between them, however they spread or move.
-  | { kind: 'pinch'; id: number; other: number; distance: number; zoom: number; anchor: Anchor }
+  // One finger scrolling: where it is, and how fast it's been going (px/ms),
+  // measured since `time`, when it was at (fromX, fromY).
+  | {
+      kind: 'scroll'
+      id: number
+      x: number
+      y: number
+      fromX: number
+      fromY: number
+      time: number
+      vx: number
+      vy: number
+    }
+  // Two fingers: `id` and `other`. The spot in the pages that was between them
+  // (`held`: spotIn) stays between them, however they spread or move.
+  | { kind: 'pinch'; id: number; other: number; distance: number; zoom: number; held: number[] }
   // Moving an image (corner null) or resizing it by a corner (0-3, clockwise from
   // the top left). `start` is where the pointer was on the page; `box`, the image then.
   | {
@@ -198,6 +210,13 @@ interface Anchor {
 // How far the pages zoom, from fitting the window (1).
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 5
+// A zoom with Ctrl + scroll is laid out properly once the wheel's been still this
+// long (ms); until then it's shown as a picture of the pages, scaled.
+const ZOOM_SETTLE_MS = 160
+// A finger's flick: its speed measured over at least this long (ms), and no faster
+// than this (px/ms), so the view can't be flung off to the far end.
+const FLING_SAMPLE_MS = 8
+const FLING_MAX = 4
 
 interface Tools {
   tool: 'pen' | 'eraser' | 'select'
@@ -434,8 +453,8 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
 
   const root = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const pageEls = useRef<(SVGSVGElement | null)[]>([])
-  const setPageEl = useCallback((index: number, el: SVGSVGElement | null) => {
+  const pageEls = useRef<(HTMLDivElement | null)[]>([])
+  const setPageEl = useCallback((index: number, el: HTMLDivElement | null) => {
     pageEls.current[index] = el
   }, [])
 
@@ -519,25 +538,96 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     box.scrollTop += rect.top + anchor.y * scale - clientY
   }
 
+  // The middle of the view, on screen.
+  const viewCentre = (): { x: number; y: number } | null => {
+    const rect = scroller.current?.getBoundingClientRect()
+    return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null
+  }
+
+  // A zoom in progress (a pinch, or Ctrl + scroll), shown as a picture of the pages
+  // scaled by `scale` and moved by (x, y): a transform the screen does by itself,
+  // without laying out and drawing every page again at each step, which a big
+  // note can't keep up with. `base` is where the pages were then. Laid out for
+  // real (settleZoom) once the gesture rests.
+  const pagesBox = useRef<HTMLDivElement>(null)
+  const preview = useRef<{ scale: number; x: number; y: number; left: number; top: number } | null>(
+    null
+  )
+  const settleTimer = useRef(0)
+  useEffect(() => () => clearTimeout(settleTimer.current), [])
+
+  // The zoom as it's shown: as laid out, times any preview.
+  const zoomShown = (): number => zoomNow.current * (preview.current?.scale ?? 1)
+
+  // Where (clientX, clientY) is in the pages, as they're laid out (not as a
+  // preview shows them).
+  const spotIn = (clientX: number, clientY: number): number[] => {
+    const p = preview.current
+    if (p) return [(clientX - p.left - p.x) / p.scale, (clientY - p.top - p.y) / p.scale]
+    const rect = pagesBox.current?.getBoundingClientRect()
+    return rect ? [clientX - rect.left, clientY - rect.top] : [0, 0]
+  }
+
+  // Shows the pages at zoom `next`, with the spot `held` (spotIn: by default,
+  // whatever's at (clientX, clientY) now) at (clientX, clientY).
+  const previewZoom = (next: number, clientX: number, clientY: number, held?: number[]): void => {
+    const el = pagesBox.current
+    if (!el) return
+    const spot = held ?? spotIn(clientX, clientY)
+    if (!preview.current) {
+      const rect = el.getBoundingClientRect()
+      preview.current = { scale: 1, x: 0, y: 0, left: rect.left, top: rect.top }
+      el.style.transformOrigin = '0 0'
+      el.style.willChange = 'transform'
+    }
+    const p = preview.current
+    p.scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next)) / zoomNow.current
+    p.x = clientX - p.left - p.scale * spot[0]
+    p.y = clientY - p.top - p.scale * spot[1]
+    el.style.transform = `translate(${p.x}px, ${p.y}px) scale(${p.scale})`
+  }
+
+  // Lays the pages out at the zoom being previewed, keeping what's in the middle
+  // of the view where it is.
+  const settleZoom = (): void => {
+    clearTimeout(settleTimer.current)
+    const p = preview.current
+    const el = pagesBox.current
+    if (!p || !el) return
+    const centre = viewCentre()
+    // Found while the preview's still showing, so it's what's on screen there.
+    const anchor = centre && anchorAt(centre.x, centre.y)
+    preview.current = null
+    el.style.transform = ''
+    el.style.willChange = ''
+    if (centre) zoomTo(zoomNow.current * p.scale, anchor, centre.x, centre.y)
+  }
+
   // Ctrl + scroll, or a trackpad pinch, zooms towards the pointer, as on boards.
   // Attached by hand because React's wheel listener can't preventDefault.
   useEffect(() => {
     const box = scroller.current
     if (!box) return
     const onWheel = (event: WheelEvent): void => {
-      if (!event.ctrlKey) return
+      if (!event.ctrlKey) {
+        // Scrolling: the zoom's laid out first, so the scroll is of the real pages.
+        settleZoom()
+        return
+      }
       event.preventDefault()
-      const anchor = anchorAt(event.clientX, event.clientY)
-      zoomTo(zoomNow.current * wheelZoom(event.deltaY), anchor, event.clientX, event.clientY)
+      previewZoom(zoomShown() * wheelZoom(event.deltaY), event.clientX, event.clientY)
+      clearTimeout(settleTimer.current)
+      settleTimer.current = window.setTimeout(settleZoom, ZOOM_SETTLE_MS)
     }
     box.addEventListener('wheel', onWheel, { passive: false })
     return () => box.removeEventListener('wheel', onWheel)
-    // anchorAt and zoomTo only read refs.
+    // These only read refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Back to fitting the window, round the middle of the view.
   const fitZoom = (): void => {
+    settleZoom()
     const rect = scroller.current?.getBoundingClientRect()
     if (!rect) return
     const [x, y] = [rect.left + rect.width / 2, rect.top + rect.height / 2]
@@ -552,12 +642,6 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     if (box) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2
   }
   useLayoutEffect(centre, [])
-
-  // The middle of the view, on screen.
-  const viewCentre = (): { x: number; y: number } | null => {
-    const rect = scroller.current?.getBoundingClientRect()
-    return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null
-  }
 
   // Saves image files next to the note and puts them on the page at (clientX,
   // clientY), centred there but kept on the page. One undo step for them all.
@@ -604,16 +688,14 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     const [a, b] = [fingers.current.get(id), fingers.current.get(other)]
     if (!a || !b) return
     const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
-    const anchor = anchorAt(x, y)
-    if (!anchor) return
     stopFling()
     gesture.current = {
       kind: 'pinch',
       id,
       other,
       distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
-      zoom: zoomNow.current,
-      anchor
+      zoom: zoomShown(),
+      held: spotIn(x, y)
     }
   }
 
@@ -622,6 +704,8 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     id,
     x,
     y,
+    fromX: x,
+    fromY: y,
     time,
     vx: 0,
     vy: 0
@@ -1118,6 +1202,9 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
   const onPointerDown = (event: React.PointerEvent): void => {
     const native = event.nativeEvent
     const target = event.currentTarget
+    // A zoom still being shown as a picture is laid out first (unless this is the
+    // second finger of the pinch that's doing it).
+    if (gesture.current?.kind !== 'scroll' && gesture.current?.kind !== 'pinch') settleZoom()
     if (event.pointerType === 'touch') {
       // One finger scrolls, two pinch to zoom; a hand resting near the pen does nothing.
       const current = gesture.current
@@ -1141,7 +1228,10 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       penAt.current = event.timeStamp
       // The pen wins over a hand that started scrolling or zooming first.
       const kind = gesture.current?.kind
-      if (kind === 'scroll' || kind === 'pinch') gesture.current = null
+      if (kind === 'scroll' || kind === 'pinch') {
+        gesture.current = null
+        settleZoom()
+      }
       stopFling()
     }
     if (gesture.current) return
@@ -1212,7 +1302,7 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       const [a, b] = [fingers.current.get(current.id), fingers.current.get(current.other)]
       if (!finger || !a || !b) return
       const spread = Math.hypot(a.x - b.x, a.y - b.y) / current.distance
-      zoomTo(current.zoom * spread, current.anchor, (a.x + b.x) / 2, (a.y + b.y) / 2)
+      previewZoom(current.zoom * spread, (a.x + b.x) / 2, (a.y + b.y) / 2, current.held)
       return
     }
     if (!current || current.id !== event.pointerId) return
@@ -1244,15 +1334,20 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     if (current.kind === 'scroll') {
       const box = scroller.current
       if (!box) return
-      const [dx, dy] = [event.clientX - current.x, event.clientY - current.y]
-      box.scrollLeft -= dx
-      box.scrollTop -= dy
+      box.scrollLeft -= event.clientX - current.x
+      box.scrollTop -= event.clientY - current.y
+      current.x = event.clientX
+      current.y = event.clientY
+      // How fast, measured over a while: two samples a hair apart would make a
+      // small movement look like a huge speed, and fling the view miles.
       const dt = event.timeStamp - current.time
-      if (dt > 0) {
-        current.vx = 0.8 * (dx / dt) + 0.2 * current.vx
-        current.vy = 0.8 * (dy / dt) + 0.2 * current.vy
+      if (dt >= FLING_SAMPLE_MS) {
+        const speed = (moved: number): number =>
+          Math.max(-FLING_MAX, Math.min(FLING_MAX, moved / dt))
+        current.vx = 0.8 * speed(current.x - current.fromX) + 0.2 * current.vx
+        current.vy = 0.8 * speed(current.y - current.fromY) + 0.2 * current.vy
+        Object.assign(current, { fromX: current.x, fromY: current.y, time: event.timeStamp })
       }
-      Object.assign(current, { x: event.clientX, y: event.clientY, time: event.timeStamp })
     } else if (current.kind === 'erase') {
       for (const sample of all) erase(current, sample.clientX, sample.clientY)
     } else if (current.straight) {
@@ -1281,6 +1376,8 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     if (event.pointerId !== current.id && event.pointerId !== current.other) return true
     const stays = event.pointerId === current.id ? current.other : current.id
     const finger = fingers.current.get(stays)
+    // The pinch is over: the pages laid out at the zoom it reached.
+    settleZoom()
     gesture.current = finger ? scrollFrom(stays, finger.x, finger.y, event.timeStamp) : null
     return true
   }
@@ -1298,7 +1395,8 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       let last = event.timeStamp
       const step = (now: number): void => {
         const box = scroller.current
-        const dt = now - last
+        // A slow frame carries on from where the last left off, not leaps ahead.
+        const dt = Math.min(32, now - last)
         last = now
         if (!box || Math.hypot(vx, vy) < 0.02) return
         box.scrollLeft -= vx * dt
@@ -1382,7 +1480,11 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
           if (tools.tool === 'select') openMenu(event.clientX, event.clientY)
         }}
       >
-        <div className="ink-pages" style={{ '--ink-zoom': zoom } as React.CSSProperties}>
+        <div
+          className="ink-pages"
+          ref={pagesBox}
+          style={{ '--ink-zoom': zoom } as React.CSSProperties}
+        >
           {shown.map((page, index) => (
             <Page
               key={index}
@@ -1400,6 +1502,19 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
         </div>
       </div>
       <canvas className="ink-live" ref={live} />
+      <ScrollRail
+        scroller={scroller}
+        onGrab={settleZoom}
+        onScroll={(through) => {
+          const box = scroller.current
+          if (box) box.scrollTop = through * (box.scrollHeight - box.clientHeight)
+        }}
+        pageCount={shown.length}
+        pageNow={() => {
+          const centre = viewCentre()
+          return (centre && anchorAt(centre.x, centre.y)?.page) ?? 0
+        }}
+      />
       {menu && (
         <InkMenu
           x={menu.x}
@@ -1577,7 +1692,7 @@ interface PageProps {
   chosen: Set<Stroke> | null
   offset: number[] | null
   scale: Scale
-  setElement: (index: number, el: SVGSVGElement | null) => void
+  setElement: (index: number, el: HTMLDivElement | null) => void
 }
 
 // One page, its images and its strokes. Only redrawn when what's on it, or the
@@ -1598,29 +1713,150 @@ const Page = memo(function Page({
   const moving = offset ? `translate(${offset[0]} ${offset[1]})` : undefined
   const box = chosen && boxOfAll(page.strokes.filter((stroke) => chosen.has(stroke)))
   return (
-    <svg
-      className="ink-page"
-      viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`}
-      ref={(el) => setElement(index, el)}
-    >
-      <rect className="paper" width={PAGE_WIDTH} height={PAGE_HEIGHT} />
-      {rules && <path className="rules" d={rules.d} strokeWidth={rules.width} />}
-      {page.images.map((image, i) => (
-        <InkPicture key={`${i} ${image.href}`} image={image} notePath={notePath} scale={scale} />
-      ))}
-      {page.strokes.map((stroke, i) => (
-        <path
-          key={i}
-          d={stroke.d}
-          fill={stroke.color}
-          transform={chosen?.has(stroke) ? moving : undefined}
-        />
-      ))}
-      {selected && <Selection image={selected} scale={scale} />}
-      {box && <StrokesSelection box={box} transform={moving} scale={scale} />}
-    </svg>
+    // The page's box (sized by the zoom, and skipped by the browser while it's off
+    // screen), and the drawing in it.
+    <div className="ink-page" ref={(el) => setElement(index, el)}>
+      <svg className="ink-sheet" viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`}>
+        <rect className="paper" width={PAGE_WIDTH} height={PAGE_HEIGHT} />
+        {rules && <path className="rules" d={rules.d} strokeWidth={rules.width} />}
+        {page.images.map((image, i) => (
+          <InkPicture key={`${i} ${image.href}`} image={image} notePath={notePath} scale={scale} />
+        ))}
+        {page.strokes.map((stroke, i) => (
+          <path
+            key={i}
+            d={stroke.d}
+            fill={stroke.color}
+            transform={chosen?.has(stroke) ? moving : undefined}
+          />
+        ))}
+        {selected && <Selection image={selected} scale={scale} />}
+        {box && <StrokesSelection box={box} transform={moving} scale={scale} />}
+      </svg>
+    </div>
   )
 })
+
+// The scroll rail's thumb is never shorter than this, so there's always enough of
+// it to put a finger on (px).
+const MIN_THUMB = 56
+
+// A scroll bar for fingers and pens, down the right of a handwritten note: a wide
+// thumb to drag, and anywhere else on the rail to jump there. While it's dragged,
+// it says which page you're on.
+function ScrollRail({
+  scroller,
+  onGrab,
+  onScroll,
+  pageNow,
+  pageCount
+}: {
+  // What it scrolls; it only watches it, and says where to go (onScroll).
+  scroller: React.RefObject<HTMLDivElement | null>
+  // Called as the rail's taken hold of, before it scrolls anything.
+  onGrab: () => void
+  // Scrolls to `through` the way down, from 0 (the top) to 1 (the bottom).
+  onScroll: (through: number) => void
+  // Which page (from 0) is in the middle of the view.
+  pageNow: () => number
+  pageCount: number
+}): React.JSX.Element {
+  const rail = useRef<HTMLDivElement>(null)
+  // The thumb's place and size on the rail (px), or null when everything fits.
+  const [thumb, setThumb] = useState<{ top: number; height: number } | null>(null)
+  // While it's dragged: where on the thumb it was taken hold of, and the page.
+  const drag = useRef<number | null>(null)
+  const [page, setPage] = useState<number | null>(null)
+
+  // Follows the pages' scrolling and size, once a frame at most.
+  useEffect(() => {
+    const box = scroller.current
+    const track = rail.current
+    if (!box || !track) return
+    let frame = 0
+    const measure = (): void => {
+      const room = track.clientHeight
+      const { scrollTop, scrollHeight, clientHeight } = box
+      if (scrollHeight <= clientHeight + 1 || !room) return setThumb(null)
+      const height = Math.max(MIN_THUMB, (room * clientHeight) / scrollHeight)
+      setThumb({ top: ((room - height) * scrollTop) / (scrollHeight - clientHeight), height })
+    }
+    const soon = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(measure)
+    }
+    soon()
+    box.addEventListener('scroll', soon, { passive: true })
+    const resize = new ResizeObserver(soon)
+    resize.observe(box)
+    if (box.firstElementChild) resize.observe(box.firstElementChild)
+    return () => {
+      cancelAnimationFrame(frame)
+      box.removeEventListener('scroll', soon)
+      resize.disconnect()
+    }
+  }, [scroller])
+
+  // Scrolls so the thumb's top is at `top` on the rail.
+  const scrollTo = (top: number): void => {
+    const track = rail.current
+    if (!track || !thumb) return
+    const room = track.clientHeight - thumb.height
+    onScroll(room > 0 ? Math.max(0, Math.min(1, top / room)) : 0)
+    setPage(pageNow())
+  }
+
+  const onPointerDown = (event: React.PointerEvent): void => {
+    const track = rail.current
+    if (!track || !thumb || (event.pointerType === 'mouse' && event.button !== 0)) return
+    event.preventDefault()
+    onGrab()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const y = event.clientY - track.getBoundingClientRect().top
+    // On the thumb: held where it was taken. Elsewhere: the thumb's middle jumps
+    // to there, and is held by its middle.
+    const onThumb = y >= thumb.top && y <= thumb.top + thumb.height
+    drag.current = onThumb ? y - thumb.top : thumb.height / 2
+    if (!onThumb) scrollTo(y - drag.current)
+    setPage(pageNow())
+  }
+
+  const onPointerMove = (event: React.PointerEvent): void => {
+    const track = rail.current
+    if (drag.current === null || !track) return
+    scrollTo(event.clientY - track.getBoundingClientRect().top - drag.current)
+  }
+
+  const letGo = (): void => {
+    drag.current = null
+    setPage(null)
+  }
+
+  return (
+    <div
+      className={thumb ? 'ink-rail' : 'ink-rail hidden'}
+      ref={rail}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
+      aria-hidden="true"
+    >
+      {thumb && (
+        <div
+          className={page === null ? 'ink-rail-thumb' : 'ink-rail-thumb held'}
+          style={{ top: thumb.top, height: thumb.height }}
+        >
+          {page !== null && (
+            <span className="ink-rail-page">
+              Page {page + 1} of {pageCount}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 type MenuAction = 'copy' | 'cut' | 'duplicate' | 'paste' | 'delete'
 
