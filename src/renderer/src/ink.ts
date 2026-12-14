@@ -1,5 +1,3 @@
-import { getStroke } from 'perfect-freehand'
-
 // Handwritten notes are SVG files (.ink.svg), so any browser or image viewer shows
 // them. Pages are stacked top to bottom, each a <g class="page">; each stroke is a
 // filled <path> that also keeps the pen points it was drawn from (data-points:
@@ -94,20 +92,18 @@ export const rulesOf = (paper: Paper): Rules | null => RULES.get(paper) ?? null
 const isPaper = (value: string | null): value is Paper => PAPERS.includes(value as Paper)
 
 // How much pressure changes a line's width: none at 0, from half to one and a half
-// times at 1 (perfect-freehand's thinning).
+// times at 1.
 const THINNING = 0.5
 
-// How wide (as a radius) a pen of `size` draws at `pressure`: perfect-freehand's
-// own formula, so the line drawn live (InkEditor) and the outline saved match.
+// How wide (as a radius) a pen of `size` draws at `pressure`.
 export const radiusAt = (size: number, pressure: number): number =>
   size * (0.5 - THINNING * (0.5 - pressure))
 
 // The pressure a point is drawn with, given the point before it (null for the
 // first). A pen's own pressure jitters from one sample to the next, which makes
 // the width wobble and the edges look rough, so it's eased. A mouse has none, so
-// it's made up from the speed, as perfect-freehand does: faster, thinner. Worked
-// out once, as each point comes in, and saved with it: the stroke never changes
-// shape after it's drawn.
+// it's made up from the speed: faster, thinner. Worked out once, as each point
+// comes in, and saved with it: the stroke never changes shape after it's drawn.
 export function pressureAt(
   before: number[] | null,
   x: number,
@@ -122,35 +118,132 @@ export function pressureAt(
   return Math.min(1, before[2] + (Math.min(1, 1 - speed) - before[2]) * (speed * 0.275))
 }
 
-// The outline of a finished stroke through `points` (each with the pressure it was
-// drawn with: pressureAt). Exactly through the points, not smoothed behind them
-// (streamline 0), so it lands where the live line was drawn.
+// The outline of a stroke through `points` (each with the pressure it was drawn
+// with: pressureAt), as an SVG path. The same while it's being drawn (InkEditor
+// draws this live) as when it's saved, so lifting the pen changes nothing: each
+// point's edges depend only on it and its neighbours, and the ends are plain half
+// circles as wide as the line there.
+//
+// Where the line turns sharply (back on itself, as in an N or a V), it's split
+// into pieces, each with round ends, that overlap at the turn: the corner comes out
+// round, not notched. Every piece winds the same way round, so where they overlap
+// is filled once (nonzero), and see-through ink doesn't show darker there.
 export function outline(points: number[][], size: number): string {
-  const shape = getStroke(points, {
-    size,
-    thinning: THINNING,
-    smoothing: 0.5,
-    streamline: 0,
-    simulatePressure: false,
-    last: true
-  })
-  return pathOf(shape)
+  const kept = points.filter(
+    (point, i) =>
+      i === 0 || Math.hypot(point[0] - points[i - 1][0], point[1] - points[i - 1][1]) > 0.01
+  )
+  if (!kept.length) return ''
+  if (kept.length === 1) return dot(kept[0], radiusAt(size, kept[0][2]))
+  let d = ''
+  let from = 0
+  for (let i = 1; i < kept.length - 1; i++) {
+    if (turn(kept[i - 1], kept[i], kept[i + 1]) < 0) {
+      d += piece(kept, from, i, size)
+      from = i
+    }
+  }
+  return d + piece(kept, from, kept.length - 1, size)
 }
 
-// A closed, smooth path round an outline's points: from midpoint to midpoint, each
-// curve bending towards the point between them. (Not "T" curves, whose bends are
-// each copied from the last: small errors build up along the edge and it ripples.)
-function pathOf(shape: number[][]): string {
-  if (shape.length < 4) return ''
-  const n = (value: number): string => (Math.round(value * 100) / 100).toString()
-  const mid = (a: number[], b: number[]): string =>
-    `${n((a[0] + b[0]) / 2)},${n((a[1] + b[1]) / 2)}`
-  let d = `M${mid(shape[shape.length - 1], shape[0])}`
-  for (let i = 0; i < shape.length; i++) {
-    const [point, after] = [shape[i], shape[(i + 1) % shape.length]]
-    d += `Q${n(point[0])},${n(point[1])} ${mid(point, after)}`
+const n = (value: number): string => (Math.round(value * 100) / 100).toString()
+const at = (point: number[]): string => `${n(point[0])},${n(point[1])}`
+
+// How sharply the line turns at `point`: the cosine of the angle between the way
+// in and the way out (1 straight on, below 0 more than a right angle).
+function turn(before: number[], point: number[], after: number[]): number {
+  const [ax, ay] = [point[0] - before[0], point[1] - before[1]]
+  const [bx, by] = [after[0] - point[0], after[1] - point[1]]
+  const lengths = Math.hypot(ax, ay) * Math.hypot(bx, by)
+  return lengths ? (ax * bx + ay * by) / lengths : 1
+}
+
+// The line's edges either side of `point`, as wide as the pen draws there, square
+// to the way it goes from `from` to `to` (the points either side of it).
+export function edgesAt(point: number[], from: number[], to: number[], size: number): number[][] {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+  const length = Math.hypot(dx, dy) || 1
+  const radius = radiusAt(size, point[2])
+  const [nx, ny] = [(-dy / length) * radius, (dx / length) * radius]
+  return [
+    [point[0] + nx, point[1] + ny],
+    [point[0] - nx, point[1] - ny]
+  ]
+}
+
+// One piece of a line, points[a] to points[b]: down one edge, round the end, back
+// along the other, round the start.
+function piece(points: number[][], a: number, b: number, size: number): string {
+  const left: number[][] = []
+  const right: number[][] = []
+  for (let i = a; i <= b; i++) {
+    const [l, r] = edgesAt(points[i], points[Math.max(a, i - 1)], points[Math.min(b, i + 1)], size)
+    left.push(l)
+    right.push(r)
   }
-  return d + 'Z'
+  right.reverse()
+  const end = radiusAt(size, points[b][2])
+  const start = radiusAt(size, points[a][2])
+  // Half circles, from one edge to the other round the front (and the back).
+  const arc = (radius: number, to: number[]): string => `A${n(radius)},${n(radius)} 0 0 0 ${at(to)}`
+  return `M${at(left[0])}${along(left)}${arc(end, right[0])}${along(right)}${arc(start, left[0])}Z`
+}
+
+// Smoothly along an edge from its first point (already there) to its last:
+// midpoint to midpoint, each curve bending towards the point between them.
+function along(edge: number[][]): string {
+  let d = ''
+  for (let i = 1; i < edge.length - 1; i++) {
+    const mid = [(edge[i][0] + edge[i + 1][0]) / 2, (edge[i][1] + edge[i + 1][1]) / 2]
+    d += `Q${at(edge[i])} ${at(mid)}`
+  }
+  return d + `L${at(edge[edge.length - 1])}`
+}
+
+// A stroke of a single point: a dot, as wide as the pen drew there.
+function dot([x, y]: number[], radius: number): string {
+  const r = n(radius)
+  return `M${n(x + radius)},${n(y)}A${r},${r} 0 1 0 ${n(x - radius)},${n(y)}A${r},${r} 0 1 0 ${n(x + radius)},${n(y)}Z`
+}
+
+// Strokes as they go on the clipboard: a one-page handwritten note of just them,
+// so they paste into another note, and other programs see an SVG.
+export const strokesToText = (strokes: Stroke[]): string =>
+  serializeInk([{ images: [], strokes, extra: [] }], 'plain')
+
+// The strokes in clipboard text, or null if it isn't strokes Garden copied.
+export function strokesFromText(text: string): Stroke[] | null {
+  if (!/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(text) || !text.includes('data-points')) return null
+  try {
+    const strokes = parseInk(text).pages[0].strokes
+    return strokes.length ? strokes : null
+  } catch {
+    return null
+  }
+}
+
+// The stroke moved by (dx, dy), its outline made again.
+export const movedStroke = (stroke: Stroke, dx: number, dy: number): Stroke =>
+  makeStroke(
+    stroke.points.map(([x, y, pressure]) => [x + dx, y + dy, pressure]),
+    stroke.color,
+    stroke.size,
+    stroke.simulated
+  )
+
+// Whether a stroke is inside a lasso (a closed shape, through `lasso`'s points):
+// most of its points are.
+export function inLasso(stroke: Stroke, lasso: number[][]): boolean {
+  const inside = stroke.points.filter(([x, y]) => {
+    let odd = false
+    for (let i = 0, j = lasso.length - 1; i < lasso.length; j = i++) {
+      const [ax, ay] = lasso[i]
+      const [bx, by] = lasso[j]
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd
+    }
+    return odd
+  })
+  return inside.length * 2 > stroke.points.length
 }
 
 export function makeStroke(

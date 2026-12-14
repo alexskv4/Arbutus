@@ -10,12 +10,14 @@ import {
 import { addTag, cleanTag, FOCUS_LOG, removeTag, tagStyle, useFocusLog } from '../focusLog'
 import { THEMES, themeChime } from '../themes'
 import { CHIMES, play } from '../chimes'
+import { MAX_PEN_SCALE, MIN_PEN_SCALE, PEN_SIZES, setPenScale, usePenScale } from '../penScale'
 
-export type SettingsTab = 'themes' | 'focus'
+export type SettingsTab = 'themes' | 'focus' | 'handwriting'
 
 const TAB_NAMES: Record<SettingsTab, string> = {
   themes: 'Themes',
-  focus: 'Focus timer'
+  focus: 'Focus timer',
+  handwriting: 'Handwriting'
 }
 
 interface SettingsProps {
@@ -73,6 +75,8 @@ function Settings({
           </button>
           {tab === 'focus' ? (
             <FocusSettingsTab theme={theme} />
+          ) : tab === 'handwriting' ? (
+            <HandwritingTab />
           ) : (
             <ThemesTab theme={theme} onTheme={onTheme} paths={paths} onPaths={onPaths} />
           )}
@@ -123,6 +127,71 @@ function ThemesTab({
         />
       </label>
     </>
+  )
+}
+
+// Handwritten notes: how wide the pen's three widths are.
+function HandwritingTab(): React.JSX.Element {
+  const scale = usePenScale()
+  return (
+    <>
+      <h2>Handwriting</h2>
+      <p className="settings-hint">For handwritten notes.</p>
+      <h3 className="settings-subheading">Pen widths</h3>
+      <p className="settings-hint">
+        Makes all three of the pen&apos;s widths bigger or smaller together. What you&apos;ve
+        already written stays as it is.
+      </p>
+      {/* Along a log scale, so 100% is in the middle and each half is the same
+          four times bigger (or smaller). */}
+      <div className="pen-scale">
+        <input
+          type="range"
+          aria-label="Pen widths"
+          min={Math.log2(MIN_PEN_SCALE)}
+          max={Math.log2(MAX_PEN_SCALE)}
+          // Fine enough to land on any whole percent.
+          step={0.001}
+          value={Math.log2(scale)}
+          onChange={(event) => setPenScale(2 ** Number(event.target.value))}
+        />
+        <span className="pen-scale-value">{Math.round(scale * 100)}%</span>
+        <button
+          className="focus-control"
+          onClick={() => setPenScale(1)}
+          disabled={scale === 1}
+          title="Back to the widths as they come"
+        >
+          Reset
+        </button>
+      </div>
+      <PenPreview scale={scale} />
+    </>
+  )
+}
+
+// The three widths as they'll write, on a bit of paper: a wavy line each, as far
+// apart as they need to be not to touch.
+function PenPreview({ scale }: { scale: number }): React.JSX.Element {
+  const rows: { size: number; y: number }[] = []
+  let y = 0
+  for (const size of PEN_SIZES) {
+    const width = size * scale
+    y += Math.max(22, width + 12)
+    rows.push({ size, y })
+  }
+  const height = y + Math.max(22, PEN_SIZES[PEN_SIZES.length - 1] * scale + 12)
+  return (
+    <svg className="pen-preview" viewBox={`0 0 300 ${height}`} aria-hidden="true">
+      <rect className="pen-preview-paper" width="300" height={height} rx="6" />
+      {rows.map(({ size, y: row }) => (
+        <path
+          key={size}
+          d={`M30 ${row}c40 -12 80 12 120 0s80 -12 120 0`}
+          strokeWidth={size * scale}
+        />
+      ))}
+    </svg>
   )
 }
 

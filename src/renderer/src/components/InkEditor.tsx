@@ -13,11 +13,17 @@ import { imageFiles, imagePath, imageSize, imageUrl, saveImage } from '../editor
 import { messageOf } from '../errors'
 import {
   emptyPage,
+  inLasso,
   INK,
   isBlank,
   makeStroke,
+  movedStroke,
+  outline,
   pressureAt,
   radiusAt,
+  type Stroke,
+  strokesFromText,
+  strokesToText,
   PAGE_HEIGHT,
   PAGE_WIDTH,
   PAPERS,
@@ -29,6 +35,7 @@ import {
   type InkImage,
   type InkPage
 } from '../ink'
+import { PEN_SIZES, usePenScale } from '../penScale'
 import { THUMBNAIL_WIDTH, thumbnail } from '../thumbnails'
 import { saved, useAutosave } from '../useAutosave'
 
@@ -47,9 +54,17 @@ declare global {
   }
 }
 
-const COLORS = [INK, '#3b7dd8', '#d64545', '#2f9e5f']
-// Pen widths at full pressure, in page units.
-const SIZES = [2, 3.5, 6]
+const COLORS = [INK, '#3b7dd8', '#d64545', '#2f9e5f', '#e08a1e', '#8b5cd6']
+// The strokes copied last, in any handwritten note: Paste in the menu uses them.
+// (Copying puts them on the system clipboard too, which Ctrl+V reads.)
+let copied: Stroke[] | null = null
+const copy = (strokes: Stroke[]): void => {
+  copied = strokes
+}
+// How far a duplicate lands from what it's a copy of, in page units.
+const DUPLICATE_STEP = 24
+// Pen widths at full pressure, in page units, before Settings' scale (penScale.ts).
+const SIZES = PEN_SIZES
 const ERASER_RADIUS = 8
 // A touch this soon after the pen was near the screen is the hand resting on it.
 const PALM_MS = 500
@@ -68,6 +83,14 @@ const MIN_IMAGE = 24
 // the corner (fingertip-sized), in screen pixels whatever the zoom.
 const HANDLE_RADIUS = 9
 const HANDLE_REACH = 24
+// How close a pen (or finger) has to be to a stroke to pick it up, in screen pixels.
+const STROKE_REACH = 6
+const FINGER_REACH = 14
+// A pen sample less than this far (in screen pixels) from the last one is jitter:
+// it's left out, so the line's direction, and width, settle.
+const MIN_STEP = 1.5
+// A straight line within this many degrees of level or upright is made exactly so.
+const SNAP_DEGREES = 3
 // Which pen you were using is a preference, not part of the note.
 const TOOLS_KEY = 'ink-tools'
 
@@ -81,17 +104,20 @@ type Gesture =
       page: number
       // [x, y, pressure as drawn] (pressureAt).
       points: number[][]
-      // The line's edges either side of each point but the newest, for drawing it
-      // live: worked out once each, when the point after it settles the line's
-      // direction there, and never moved after.
-      left: number[][]
-      right: number[][]
       color: string
       // The colour as the screen draws it (the theme's, for INK).
       shown: string
       size: number
       simulated: boolean
+      // A straight line (the pen's side button, or Shift with a mouse): from where
+      // it started to wherever the pen is.
+      straight: boolean
     }
+  // Moving the selected strokes: `start` is where the pointer was on the page, and
+  // (dx, dy) how far they've gone, shown until the pointer lifts.
+  | { kind: 'strokes'; id: number; page: number; start: number[]; dx: number; dy: number }
+  // Drawing round strokes to select them, on `page`.
+  | { kind: 'lasso'; id: number; page: number; points: number[][] }
   // Where the eraser last was, on screen.
   | { kind: 'erase'; id: number; x: number; y: number; recorded: boolean }
   | { kind: 'scroll'; id: number; x: number; y: number; time: number; vx: number; vy: number }
@@ -143,17 +169,15 @@ function makeScale(): Scale {
   }
 }
 
-// The line's edges either side of `point`, as wide as the pen draws there, square
-// to the way it goes from `from` to `to` (the points either side of it).
-function edgesAt(point: number[], from: number[], to: number[], size: number): number[][] {
-  const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
-  const length = Math.hypot(dx, dy) || 1
-  const radius = radiusAt(size, point[2])
-  const [nx, ny] = [(-dy / length) * radius, (dx / length) * radius]
-  return [
-    [point[0] + nx, point[1] + ny],
-    [point[0] - nx, point[1] - ny]
-  ]
+// The box round some strokes, or null for none.
+function boxOfAll(strokes: Stroke[]): Stroke['box'] | null {
+  if (!strokes.length) return null
+  return {
+    left: Math.min(...strokes.map((stroke) => stroke.box.left)),
+    top: Math.min(...strokes.map((stroke) => stroke.box.top)),
+    right: Math.max(...strokes.map((stroke) => stroke.box.right)),
+    bottom: Math.max(...strokes.map((stroke) => stroke.box.bottom))
+  }
 }
 
 // An image's corners, clockwise from the top left.
@@ -283,6 +307,10 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
   }, [paperOpen])
 
   const [tools, setTools] = useState(loadTools)
+  const penScale = usePenScale()
+  // The toolbar's width dots follow the scale, as far as fits: the biggest no
+  // more than 22px, the smallest no less than 3.
+  const dotScale = Math.min(22 / (SIZES[2] * 2), Math.max(3 / (SIZES[0] * 2), penScale))
   useEffect(() => {
     try {
       localStorage.setItem(TOOLS_KEY, JSON.stringify(tools))
@@ -315,6 +343,40 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
   // The selected image (with the Select tool). Its place in the list can change
   // with undo, so undoing clears it.
   const [picked, setPicked] = useState<Picked | null>(null)
+  // The selected strokes (with the Select tool), all on one page: the strokes
+  // themselves, so after an undo any no longer there just aren't selected.
+  const [chosen, setChosen] = useState<{ page: number; strokes: Set<Stroke> } | null>(null)
+  // How far the selected strokes are being moved, shown until the pointer lifts.
+  const [offset, setOffset] = useState<number[] | null>(null)
+  const chosenOn = (all: InkPage[]): Stroke[] =>
+    chosen ? (all[chosen.page]?.strokes ?? []).filter((stroke) => chosen.strokes.has(stroke)) : []
+  const deselect = (): void => {
+    setPicked(null)
+    setChosen(null)
+  }
+
+  // The Select tool's menu (right-click, or a tap with the pen's side button held),
+  // where it was opened, on screen.
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!menu) return
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!(event.target as Element).closest?.('.ink-menu')) setMenu(null)
+    }
+    // Escape closes just the menu, before anything else hears it.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setMenu(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [menu])
 
   // Every image this note has linked since it was opened. Ones it no longer links
   // when it's closed (deleted, or pasted and undone) are thrown away then, if
@@ -348,7 +410,7 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     if (!back) return
     history.current[to].push(latest.current)
     latest.current = back
-    setPicked(null)
+    deselect()
     setPages(back)
     showTravel()
     save(back)
@@ -527,23 +589,6 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     change(next)
   }
 
-  // Pasting images puts them in the middle of the view.
-  useEffect(() => {
-    const onPaste = (event: ClipboardEvent): void => {
-      if (event.defaultPrevented) return
-      // Typing somewhere, like the search box: that's where the paste goes.
-      const target = event.target as HTMLElement
-      if (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName)) return
-      const files = imageFiles(event.clipboardData?.files)
-      const centre = viewCentre()
-      if (!files.length || !centre) return
-      event.preventDefault()
-      addImages(files, centre.x, centre.y).catch(console.error)
-    }
-    document.addEventListener('paste', onPaste)
-    return () => document.removeEventListener('paste', onPaste)
-  })
-
   // The toolbar's Image button: picking image files, for when there's nothing to
   // paste or drop (on a tablet, say).
   const imagePicker = useRef<HTMLInputElement>(null)
@@ -603,16 +648,20 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
 
-  // Draws the stroke so far as one shape: its edges (settled point by point, and
-  // never moved after: addPoint), round at both ends. Only the tip, at the newest
-  // point, changes from one draw to the next, so the line doesn't shift as it
-  // grows. Exactly through the points, with nothing smoothing it from behind, so
-  // the line is right under the pen.
-  const drawLive = (stroke: Extract<Gesture, { kind: 'draw' }>): void => {
+  // Puts the live canvas in page `index`'s units, clipped to the page, and runs
+  // `draw` on it.
+  const onLive = (index: number, draw: (ctx: CanvasRenderingContext2D) => void): void => {
+    const ctx = livePage(index)
+    if (!ctx) return
+    draw(ctx)
+    // The clip and the rest, gone for the next draw.
+    ctx.restore()
+  }
+  const livePage = (index: number): CanvasRenderingContext2D | null => {
     const ctx = context.current
-    const rect = pageEls.current[stroke.page]?.getBoundingClientRect()
+    const rect = pageEls.current[index]?.getBoundingClientRect()
     const area = live.current?.getBoundingClientRect()
-    if (!ctx || !rect || !area) return
+    if (!ctx || !rect || !area) return null
     const scale = rect.width / PAGE_WIDTH
     const dpr = devicePixelRatio
     clearLive()
@@ -628,55 +677,252 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     ctx.beginPath()
     ctx.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT)
     ctx.clip()
-    ctx.fillStyle = stroke.shown
-    const { points, left, right, size } = stroke
-    const [first, tip] = [points[0], points[points.length - 1]]
-    // One outline, filled once: themes' ink can be see-through, and where two
-    // fills overlapped it would show darker.
-    ctx.beginPath()
-    if (points.length === 1) {
-      ctx.arc(first[0], first[1], radiusAt(size, first[2]), 0, 2 * Math.PI)
-    } else {
-      const [tipLeft] = edgesAt(tip, points[points.length - 2], tip, size)
-      // Half round the end, from the left edge to the right, by way of the front.
-      const roundEnd = (at: number[], from: number[]): void => {
-        const angle = Math.atan2(from[1] - at[1], from[0] - at[0])
-        ctx.arc(at[0], at[1], radiusAt(size, at[2]), angle, angle - Math.PI, true)
-      }
-      ctx.moveTo(left[0][0], left[0][1])
-      for (const [x, y] of left) ctx.lineTo(x, y)
-      ctx.lineTo(tipLeft[0], tipLeft[1])
-      roundEnd(tip, tipLeft)
-      for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1])
-      roundEnd(first, right[0])
-      ctx.closePath()
-    }
-    ctx.fill()
-    ctx.restore()
+    return ctx
   }
 
-  // Adds where `event` is to the stroke, with the pressure it's drawn with. The
-  // point before it now knows which way the line goes through it, so its edges are
-  // settled.
-  const addPoint = (stroke: Extract<Gesture, { kind: 'draw' }>, event: PointerEvent): void => {
+  // Draws the stroke so far: the very outline it's saved with (outline), so the
+  // pen lifting changes nothing. Each point's edges are settled once the point
+  // after it comes; only the tip changes from one draw to the next. Exactly
+  // through the points, with nothing smoothing it from behind, so the line is
+  // right under the pen. One shape, filled once: themes' ink can be see-through.
+  const drawLive = (stroke: Extract<Gesture, { kind: 'draw' }>): void =>
+    onLive(stroke.page, (ctx) => {
+      ctx.fillStyle = stroke.shown
+      ctx.fill(new Path2D(outline(stroke.points, stroke.size)))
+    })
+
+  // The lasso so far, as a dashed line closing back to where it started.
+  const drawLasso = (lasso: Extract<Gesture, { kind: 'lasso' }>): void =>
+    onLive(lasso.page, (ctx) => {
+      if (lasso.points.length < 2) return
+      const perUnit = scale.get()
+      ctx.lineWidth = 1.5 / perUnit
+      ctx.setLineDash([6 / perUnit, 5 / perUnit])
+      const colour = getComputedStyle(root.current ?? document.body).getPropertyValue(
+        '--card-selected'
+      )
+      ctx.strokeStyle = colour.trim() || '#3b7dd8'
+      ctx.beginPath()
+      lasso.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+      ctx.closePath()
+      ctx.stroke()
+    })
+
+  // Adds where `event` is to the stroke, with the pressure it's drawn with. A
+  // sample hardly any way from the last is left out: it's the pen's jitter, which
+  // would twist the line's direction at its end, or (with the pen held still,
+  // pressing) swell its width into a blob. A straight line just has its end moved.
+  const addPoint = (
+    stroke: Extract<Gesture, { kind: 'draw' }>,
+    event: PointerEvent,
+    // The pen lifting: its pressure's already gone, so the line keeps its width.
+    lifting = false
+  ): void => {
     const at = onPage(stroke.page, event.clientX, event.clientY)
     if (!at) return
     const { points, size } = stroke
+    if (stroke.straight) {
+      // Even all along: pressure would only make one end fatter than the other.
+      const start = points[0] ?? [at[0], at[1], 0.5]
+      let [x, y] = at
+      const angle = (Math.atan2(y - start[1], x - start[0]) * 180) / Math.PI
+      const off = (target: number): boolean =>
+        Math.abs(((angle - target + 540) % 360) - 180) < SNAP_DEGREES
+      if (off(0) || off(180)) y = start[1]
+      else if (off(90) || off(-90)) x = start[0]
+      stroke.points = points.length ? [start, [x, y, 0.5]] : [start]
+      return
+    }
     const before = points[points.length - 1] ?? null
-    if (before && before[0] === at[0] && before[1] === at[1]) return
+    if (before && Math.hypot(at[0] - before[0], at[1] - before[1]) * scale.get() < MIN_STEP) {
+      return
+    }
     const raw = event.pointerType === 'pen' ? event.pressure : 0.5
-    const pressure = pressureAt(before, at[0], at[1], raw, size, stroke.simulated)
+    const pressure =
+      lifting && before ? before[2] : pressureAt(before, at[0], at[1], raw, size, stroke.simulated)
     points.push([at[0], at[1], pressure])
-    const n = points.length
-    if (n < 2) return
-    const [edgeLeft, edgeRight] = edgesAt(
-      points[n - 2],
-      points[Math.max(0, n - 3)],
-      points[n - 1],
-      size
+  }
+
+  // What's selected moved by (dx, dy), kept on its page.
+  const keptOnPage = (strokes: Stroke[], dx: number, dy: number): number[] => {
+    const box = boxOfAll(strokes)
+    if (!box) return [0, 0]
+    return [
+      Math.max(-box.left, Math.min(PAGE_WIDTH - box.right, dx)),
+      Math.max(-box.top, Math.min(PAGE_HEIGHT - box.bottom, dy))
+    ]
+  }
+
+  // The top stroke near (clientX, clientY), on the page there.
+  const strokeAt = (
+    clientX: number,
+    clientY: number,
+    reach: number
+  ): { page: number; stroke: Stroke; at: number[] } | null => {
+    const page = pageAt(clientX, clientY)
+    const at = page >= 0 && onPage(page, clientX, clientY)
+    if (!at) return null
+    const strokes = latest.current[page]?.strokes ?? []
+    const radius = reach / scale.get()
+    for (let i = strokes.length - 1; i >= 0; i--) {
+      if (touches(strokes[i], at[0], at[1], radius)) return { page, stroke: strokes[i], at }
+    }
+    return null
+  }
+
+  // With the Select tool: starts moving the selected strokes if the pointer's on
+  // them (or a stroke it picks up), or moving or resizing an image. False if
+  // there's nothing there.
+  const grab = (event: React.PointerEvent): boolean => {
+    const reach = event.pointerType === 'touch' ? FINGER_REACH : STROKE_REACH
+    const image = imageAt(event.clientX, event.clientY)
+    if (image && image.corner !== null) return grabImage(event)
+    // On (or in the box round) the strokes already selected.
+    const selected = chosenOn(latest.current)
+    const box = boxOfAll(selected)
+    const on = chosen && onPage(chosen.page, event.clientX, event.clientY)
+    const pad = reach / scale.get()
+    if (chosen && box && on) {
+      const inside =
+        on[0] >= box.left - pad &&
+        on[0] <= box.right + pad &&
+        on[1] >= box.top - pad &&
+        on[1] <= box.bottom + pad
+      if (inside) {
+        startMoving(event.pointerId, chosen.page, on)
+        return true
+      }
+    }
+    const found = strokeAt(event.clientX, event.clientY, reach)
+    if (found) {
+      setPicked(null)
+      setChosen({ page: found.page, strokes: new Set([found.stroke]) })
+      startMoving(event.pointerId, found.page, found.at)
+      return true
+    }
+    if (image) {
+      setChosen(null)
+      return grabImage(event)
+    }
+    return false
+  }
+
+  const startMoving = (id: number, page: number, start: number[]): void => {
+    gesture.current = { kind: 'strokes', id, page, start, dx: 0, dy: 0 }
+  }
+
+  // Puts the moved strokes where they were dragged to: one undo step.
+  const finishMoving = (current: Extract<Gesture, { kind: 'strokes' }>): void => {
+    setOffset(null)
+    const selected = new Set(chosenOn(latest.current))
+    if ((!current.dx && !current.dy) || !selected.size) return
+    const page = latest.current[current.page]
+    const movedTo = new Set<Stroke>()
+    const strokes = page.strokes.map((stroke) => {
+      if (!selected.has(stroke)) return stroke
+      const moved = movedStroke(stroke, current.dx, current.dy)
+      movedTo.add(moved)
+      return moved
+    })
+    const all = latest.current.slice()
+    all[current.page] = { ...page, strokes }
+    setChosen({ page: current.page, strokes: movedTo })
+    change(all)
+  }
+
+  // Puts `strokes` on top of page `index`, selected (with the Select tool, so they
+  // can be moved straight away). One undo step.
+  const addStrokes = (index: number, strokes: Stroke[]): void => {
+    const all = latest.current.slice()
+    while (all.length <= index) all.push(emptyPage())
+    all[index] = { ...all[index], strokes: [...all[index].strokes, ...strokes] }
+    setPicked(null)
+    setChosen({ page: index, strokes: new Set(strokes) })
+    if (tools.tool !== 'select') setTools({ ...tools, tool: 'select' })
+    change(all)
+  }
+
+  // Copies the selected strokes: for Paste here or in another handwritten note, and
+  // onto the system clipboard as an SVG.
+  const copySelected = (): boolean => {
+    const strokes = chosenOn(latest.current)
+    if (!strokes.length) return false
+    copy(strokes)
+    navigator.clipboard?.writeText(strokesToText(strokes)).catch(() => {
+      // Only Paste in Garden, then.
+    })
+    return true
+  }
+
+  // A copy of the selected strokes, a little down and to the right of them.
+  const duplicateSelected = (): void => {
+    const strokes = chosenOn(latest.current)
+    if (!chosen || !strokes.length) return
+    const [dx, dy] = keptOnPage(strokes, DUPLICATE_STEP, DUPLICATE_STEP)
+    addStrokes(
+      chosen.page,
+      strokes.map((stroke) => movedStroke(stroke, dx, dy))
     )
-    stroke.left.push(edgeLeft)
-    stroke.right.push(edgeRight)
+  }
+
+  // Pastes strokes centred on (clientX, clientY), or the middle of the view, kept
+  // on the page there.
+  const pasteStrokes = (strokes: Stroke[], clientX?: number, clientY?: number): void => {
+    const centre = clientX === undefined ? viewCentre() : { x: clientX, y: clientY! }
+    const anchor = centre && anchorAt(centre.x, centre.y)
+    const box = boxOfAll(strokes)
+    if (!anchor || !box) return
+    const [dx, dy] = keptOnPage(
+      strokes,
+      anchor.x - (box.left + box.right) / 2,
+      anchor.y - (box.top + box.bottom) / 2
+    )
+    addStrokes(
+      anchor.page,
+      strokes.map((stroke) => movedStroke(stroke, dx, dy))
+    )
+  }
+
+  const cutSelected = (): void => {
+    if (copySelected()) removePicked()
+  }
+
+  // Pasting images or copied strokes puts them in the middle of the view.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent): void => {
+      if (event.defaultPrevented) return
+      // Typing somewhere, like the search box: that's where the paste goes.
+      const target = event.target as HTMLElement
+      if (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName)) return
+      const files = imageFiles(event.clipboardData?.files)
+      const centre = viewCentre()
+      if (!centre) return
+      if (!files.length) {
+        // Strokes copied from a handwritten note.
+        const strokes = strokesFromText(event.clipboardData?.getData('text/plain') ?? '')
+        if (!strokes) return
+        event.preventDefault()
+        pasteStrokes(strokes)
+        return
+      }
+      event.preventDefault()
+      addImages(files, centre.x, centre.y).catch(console.error)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  })
+
+  // Opens the menu at (clientX, clientY). With nothing selected, the stroke there
+  // is selected first, so it's what the menu acts on.
+  const openMenu = (clientX: number, clientY: number): void => {
+    if (!chosenOn(latest.current).length) {
+      const found = strokeAt(clientX, clientY, STROKE_REACH)
+      if (found) {
+        setPicked(null)
+        setChosen({ page: found.page, strokes: new Set([found.stroke]) })
+      }
+    }
+    setMenu({ x: clientX, y: clientY })
   }
 
   // Takes away every stroke the eraser touches on its way from where it last was to
@@ -812,35 +1058,57 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     current.recorded = true
   }
 
-  // Takes the selected image off the page. Its file stays until the note is closed,
-  // so undo can bring it back.
+  // Takes what's selected off the page: the selected image (its file stays until
+  // the note is closed, so undo can bring it back), or the selected strokes.
   const removePicked = (): void => {
+    const strokes = new Set(chosenOn(latest.current))
+    if (chosen && strokes.size) {
+      const page = latest.current[chosen.page]
+      const all = latest.current.slice()
+      all[chosen.page] = { ...page, strokes: page.strokes.filter((stroke) => !strokes.has(stroke)) }
+      deselect()
+      change(all)
+      return
+    }
     const page = picked && latest.current[picked.page]
     if (!picked || !page?.images[picked.index]) return
     const all = latest.current.slice()
     all[picked.page] = { ...page, images: page.images.filter((_, i) => i !== picked.index) }
-    setPicked(null)
+    deselect()
     change(all)
   }
   const removePickedRef = useRef(removePicked)
+  // What the keys do to selected strokes, as of the last render.
+  const actionsRef = useRef({ copy: (): boolean => false, cut: () => {}, duplicate: () => {} })
   useEffect(() => {
     removePickedRef.current = removePicked
+    actionsRef.current = { copy: copySelected, cut: cutSelected, duplicate: duplicateSelected }
   })
 
-  // Delete or Backspace takes the selected image away; Escape lets go of it.
-  const hasPick = picked !== null && tools.tool === 'select'
+  // Delete or Backspace takes what's selected away; Escape lets go of it.
+  const hasStrokes = tools.tool === 'select' && chosenOn(pages).length > 0
+  const hasPick = tools.tool === 'select' && (picked !== null || hasStrokes)
   useEffect(() => {
     if (!hasPick) return
     const onKeyDown = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement
       if (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName)) return
-      if (event.key === 'Delete' || event.key === 'Backspace') {
+      const key = event.key.toLowerCase()
+      if ((event.ctrlKey || event.metaKey) && ['c', 'x', 'd'].includes(key)) {
+        // Ctrl+C copies, Ctrl+X cuts, Ctrl+D duplicates the selected strokes.
+        event.preventDefault()
+        const actions = actionsRef.current
+        if (key === 'c') actions.copy()
+        else if (key === 'x') actions.cut()
+        else actions.duplicate()
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault()
         removePickedRef.current()
       } else if (event.key === 'Escape') {
         // Rather than App's going up a level.
         event.preventDefault()
         setPicked(null)
+        setChosen(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -859,11 +1127,11 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       target.setPointerCapture(event.pointerId)
       if (current) return startPinch(current.id, event.pointerId)
       stopFling()
-      // With the Select tool, a finger on an image moves it; anywhere else, lets go
-      // of it and scrolls.
+      // With the Select tool, a finger on what's selected, a stroke or an image
+      // moves it; anywhere else, lets go of it and scrolls.
       if (tools.tool === 'select') {
-        if (grabImage(event)) return
-        setPicked(null)
+        if (grab(event)) return
+        deselect()
       }
       gesture.current = scrollFrom(event.pointerId, event.clientX, event.clientY, event.timeStamp)
       return
@@ -892,11 +1160,21 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       erase(stroke, event.clientX, event.clientY)
       return
     }
+    const page = pageAt(event.clientX, event.clientY)
+    // With the Select tool: what's under the pen moves; anywhere else, a lasso
+    // round strokes selects them. A tap with the pen's side button held opens the
+    // menu instead.
     if (tools.tool === 'select') {
-      if (!grabImage(event)) setPicked(null)
+      if (event.pointerType === 'pen' && ((native.buttons & 2) !== 0 || event.button === 2)) {
+        openMenu(event.clientX, event.clientY)
+        return
+      }
+      if (grab(event)) return
+      deselect()
+      const at = page >= 0 && onPage(page, event.clientX, event.clientY)
+      if (at) gesture.current = { kind: 'lasso', id: event.pointerId, page, points: [at] }
       return
     }
-    const page = pageAt(event.clientX, event.clientY)
     if (page < 0) return
     // The theme's ink colour as the page draws it, so the line doesn't change colour
     // when the pen lifts and the page takes it over.
@@ -907,12 +1185,16 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       id: event.pointerId,
       page,
       points: [],
-      left: [],
-      right: [],
       color: tools.color,
       shown,
-      size: tools.size,
-      simulated: event.pointerType !== 'pen'
+      // The width picked, made bigger or smaller by Settings.
+      size: Math.round(tools.size * penScale * 100) / 100,
+      simulated: event.pointerType !== 'pen',
+      // The pen's side button (the barrel button: 2; the eraser's 32), or Shift.
+      straight:
+        event.pointerType === 'pen'
+          ? (native.buttons & 2) !== 0 || event.button === 2
+          : event.shiftKey
     }
     addPoint(stroke, native)
     if (!stroke.points.length) return
@@ -935,6 +1217,27 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     }
     if (!current || current.id !== event.pointerId) return
     if (current.kind === 'image') return dragImage(current, event.clientX, event.clientY)
+    if (current.kind === 'strokes') {
+      const at = onPage(current.page, event.clientX, event.clientY)
+      if (!at) return
+      const [dx, dy] = keptOnPage(
+        chosenOn(latest.current),
+        at[0] - current.start[0],
+        at[1] - current.start[1]
+      )
+      if (dx === current.dx && dy === current.dy) return
+      Object.assign(current, { dx, dy })
+      setOffset([dx, dy])
+      return
+    }
+    if (current.kind === 'lasso') {
+      const at = onPage(current.page, event.clientX, event.clientY)
+      const lastAt = current.points[current.points.length - 1]
+      if (!at || Math.hypot(at[0] - lastAt[0], at[1] - lastAt[1]) * scale.get() < 3) return
+      current.points.push(at)
+      drawLasso(current)
+      return
+    }
     // Every sample since the last frame, not just the latest, so fast strokes stay smooth.
     const samples = native.getCoalescedEvents?.() ?? []
     const all = samples.length ? samples : [native]
@@ -952,6 +1255,9 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       Object.assign(current, { x: event.clientX, y: event.clientY, time: event.timeStamp })
     } else if (current.kind === 'erase') {
       for (const sample of all) erase(current, sample.clientX, sample.clientY)
+    } else if (current.straight) {
+      addPoint(current, native)
+      drawLive(current)
     } else {
       for (const sample of all) addPoint(current, sample)
       drawLive(current)
@@ -1007,10 +1313,23 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       const next = latest.current.slice()
       while (next.length <= current.page) next.push(emptyPage())
       const page = next[current.page]
+      // Saved exactly as it was drawn: nothing about it changes as the pen lifts.
+      // Only where the pen lifted is added (as wide as the line was), if the
+      // system's ink trail already showed the line reaching it.
+      if (!current.straight && presenter.current) addPoint(current, event.nativeEvent, true)
       const stroke = makeStroke(current.points, current.color, current.size, current.simulated)
       next[current.page] = { ...page, strokes: [...page.strokes, stroke] }
       change(next)
       clearLive()
+    } else if (current.kind === 'strokes') {
+      finishMoving(current)
+    } else if (current.kind === 'lasso') {
+      clearLive()
+      if (current.points.length < 3) return
+      const strokes = (latest.current[current.page]?.strokes ?? []).filter((stroke) =>
+        inLasso(stroke, current.points)
+      )
+      if (strokes.length) setChosen({ page: current.page, strokes: new Set(strokes) })
     }
   }
 
@@ -1019,6 +1338,7 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     if (endPinch(event)) return
     if (gesture.current?.id !== event.pointerId) return
     gesture.current = null
+    setOffset(null)
     clearLive()
   }
 
@@ -1055,7 +1375,12 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         // Holding the pen still is a right-click on Windows; here it's just writing.
-        onContextMenu={(event) => event.preventDefault()}
+        // With the Select tool, a right-click (or the pen's side button) opens the
+        // menu.
+        onContextMenu={(event) => {
+          event.preventDefault()
+          if (tools.tool === 'select') openMenu(event.clientX, event.clientY)
+        }}
       >
         <div className="ink-pages" style={{ '--ink-zoom': zoom } as React.CSSProperties}>
           {shown.map((page, index) => (
@@ -1066,6 +1391,8 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
               paper={paper}
               notePath={path}
               picked={hasPick && picked?.page === index ? picked.index : null}
+              chosen={hasStrokes && chosen?.page === index ? chosen.strokes : null}
+              offset={hasStrokes && chosen?.page === index ? offset : null}
               scale={scale}
               setElement={setPageEl}
             />
@@ -1073,6 +1400,22 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
         </div>
       </div>
       <canvas className="ink-live" ref={live} />
+      {menu && (
+        <InkMenu
+          x={menu.x}
+          y={menu.y}
+          selected={hasStrokes}
+          canPaste={copied !== null}
+          onChoose={(action) => {
+            setMenu(null)
+            if (action === 'copy') copySelected()
+            else if (action === 'cut') cutSelected()
+            else if (action === 'duplicate') duplicateSelected()
+            else if (action === 'delete') removePicked()
+            else if (copied) pasteStrokes(copied, menu.x, menu.y)
+          }}
+        />
+      )}
       <div className="board-toolbars" onPointerDown={(event) => event.stopPropagation()}>
         <div className="board-toolbar" role="toolbar" aria-label="Pen">
           <button
@@ -1093,11 +1436,11 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
           <button
             className={tools.tool === 'select' ? 'nav-button wide active' : 'nav-button wide'}
             onClick={() => {
-              setPicked(null)
+              deselect()
               setTools({ ...tools, tool: 'select' })
             }}
             aria-pressed={tools.tool === 'select'}
-            title="Select images, to move, resize or delete them"
+            title="Select: tap a stroke or image, or draw round strokes, to move or delete them"
           >
             Select
           </button>
@@ -1105,7 +1448,7 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
             <button
               className="nav-button wide"
               onClick={removePicked}
-              title="Delete the selected image (Delete)"
+              title="Delete what's selected (Delete)"
             >
               Delete
             </button>
@@ -1139,7 +1482,9 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
               aria-label={`Pen width ${size}`}
               aria-pressed={tools.size === size}
             >
-              <span style={{ width: size * 2, height: size * 2 }} />
+              {/* Bigger and smaller with Settings' scale, but kept in proportion,
+                  and between a speck and the button's size. */}
+              <span style={{ width: size * 2 * dotScale, height: size * 2 * dotScale }} />
             </button>
           ))}
           <span className="board-toolbar-divider" />
@@ -1228,23 +1573,30 @@ interface PageProps {
   notePath: string
   // Which of its images is selected, if any.
   picked: number | null
+  // Which of its strokes are selected, if any, and how far they're being moved.
+  chosen: Set<Stroke> | null
+  offset: number[] | null
   scale: Scale
   setElement: (index: number, el: SVGSVGElement | null) => void
 }
 
 // One page, its images and its strokes. Only redrawn when what's on it, or the
-// paper, changes.
+// paper, or what's selected, changes.
 const Page = memo(function Page({
   page,
   index,
   paper,
   notePath,
   picked,
+  chosen,
+  offset,
   scale,
   setElement
 }: PageProps): React.JSX.Element {
   const rules = rulesOf(paper)
   const selected = picked === null ? null : page.images[picked]
+  const moving = offset ? `translate(${offset[0]} ${offset[1]})` : undefined
+  const box = chosen && boxOfAll(page.strokes.filter((stroke) => chosen.has(stroke)))
   return (
     <svg
       className="ink-page"
@@ -1257,12 +1609,88 @@ const Page = memo(function Page({
         <InkPicture key={`${i} ${image.href}`} image={image} notePath={notePath} scale={scale} />
       ))}
       {page.strokes.map((stroke, i) => (
-        <path key={i} d={stroke.d} fill={stroke.color} />
+        <path
+          key={i}
+          d={stroke.d}
+          fill={stroke.color}
+          transform={chosen?.has(stroke) ? moving : undefined}
+        />
       ))}
       {selected && <Selection image={selected} scale={scale} />}
+      {box && <StrokesSelection box={box} transform={moving} scale={scale} />}
     </svg>
   )
 })
+
+type MenuAction = 'copy' | 'cut' | 'duplicate' | 'paste' | 'delete'
+
+// The Select tool's menu: what can be done with the selected strokes, and Paste.
+function InkMenu({
+  x,
+  y,
+  selected,
+  canPaste,
+  onChoose
+}: {
+  x: number
+  y: number
+  selected: boolean
+  canPaste: boolean
+  onChoose: (action: MenuAction) => void
+}): React.JSX.Element {
+  const items: { action: MenuAction; name: string; keys: string; enabled: boolean }[] = [
+    { action: 'copy', name: 'Copy', keys: 'Ctrl+C', enabled: selected },
+    { action: 'cut', name: 'Cut', keys: 'Ctrl+X', enabled: selected },
+    { action: 'duplicate', name: 'Duplicate', keys: 'Ctrl+D', enabled: selected },
+    { action: 'paste', name: 'Paste here', keys: 'Ctrl+V', enabled: canPaste },
+    { action: 'delete', name: 'Delete', keys: 'Del', enabled: selected }
+  ]
+  // Kept on screen, near a right or bottom edge.
+  const left = Math.min(x, window.innerWidth - 210)
+  const top = Math.min(y, window.innerHeight - 230)
+  return (
+    <ul className="item-menu ink-menu" role="menu" style={{ left, top }}>
+      {items.map(({ action, name, keys, enabled }) => (
+        <li key={action}>
+          <button
+            role="menuitem"
+            className={action === 'delete' ? 'danger' : undefined}
+            disabled={!enabled}
+            onClick={() => onChoose(action)}
+          >
+            {name}
+            <span className="ink-menu-keys">{keys}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// The box round the selected strokes, dashed, the same on screen at any zoom.
+function StrokesSelection({
+  box,
+  transform,
+  scale
+}: {
+  box: Stroke['box']
+  transform: string | undefined
+  scale: Scale
+}): React.JSX.Element {
+  const perUnit = useSyncExternalStore(scale.subscribe, scale.get)
+  const pad = 4 / perUnit
+  return (
+    <g className="ink-selection strokes" strokeWidth={1.5 / perUnit} transform={transform}>
+      <rect
+        x={box.left - pad}
+        y={box.top - pad}
+        width={box.right - box.left + pad * 2}
+        height={box.bottom - box.top + pad * 2}
+        strokeDasharray={`${6 / perUnit} ${4 / perUnit}`}
+      />
+    </g>
+  )
+}
 
 interface InkPictureProps {
   image: InkImage

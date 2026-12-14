@@ -1151,6 +1151,49 @@ html.retiling::view-transition-new(root) {
   opacity: 0.5;
 }
 
+/* The pen widths' slider, how big it makes them, and Reset. Tall enough to drag
+   with a finger. */
+.pen-scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 480px;
+}
+
+.pen-scale input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  accent-color: var(--nav-text-current);
+  cursor: pointer;
+}
+
+.pen-scale-value {
+  min-width: 48px;
+  color: var(--nav-text-current);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The pen's three widths, as they'll write, on the theme's paper. */
+.pen-preview {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin-top: 14px;
+}
+
+.pen-preview-paper {
+  fill: var(--ink-paper);
+}
+
+.pen-preview path {
+  fill: none;
+  stroke: var(--ink-color);
+  stroke-linecap: round;
+  transition: stroke-width 0.15s;
+}
+
 /* Which chime, under the Chime switch. */
 .settings-chimes {
   margin-top: 12px;
@@ -1481,6 +1524,30 @@ html.retiling::view-transition-new(root) {
 
 .item-menu button.danger {
   color: var(--error-text);
+}
+
+/* The Select tool's menu in a handwritten note (InkEditor.tsx): big enough to tap
+   with a pen or finger, each with its shortcut on the right. */
+.ink-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.ink-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ink-menu button:disabled:hover {
+  background: none;
+}
+
+.ink-menu-keys {
+  color: var(--ev-c-text-3);
+  font-size: 12px;
 }
 
 /* A small question, like "move this plot to the Recycle Bin?" (on .settings-backdrop). */
@@ -2034,6 +2101,13 @@ html.retiling::view-transition-new(root) {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+/* The colour and width buttons: each dot in the middle of its button. */
+.ink-swatch,
+.ink-size {
+  display: grid;
+  place-items: center;
 }
 
 .ink-swatch > span,
