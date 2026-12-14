@@ -63,6 +63,34 @@ const copy = (strokes: Stroke[]): void => {
 }
 // How far a duplicate lands from what it's a copy of, in page units.
 const DUPLICATE_STEP = 24
+
+// Something on the clipboard a handwritten note can paste: images (a screenshot,
+// or one copied from a browser), or strokes copied from a note.
+type Clip = { kind: 'images'; files: File[] } | { kind: 'strokes'; strokes: Stroke[] }
+
+// What's on the system clipboard now, if it's something to paste: the newest thing
+// copied, from anywhere. Failing that (the clipboard can't be read), strokes
+// copied in Garden.
+async function readClipboard(): Promise<Clip | null> {
+  try {
+    const items = await navigator.clipboard.read()
+    const files: File[] = []
+    for (const item of items) {
+      const type = item.types.find((each) => each.startsWith('image/'))
+      // Named as a pasted screenshot is, so it's saved under the note's name.
+      if (type) files.push(new File([await item.getType(type)], 'image.png', { type }))
+    }
+    if (files.length) return { kind: 'images', files }
+    for (const item of items) {
+      if (!item.types.includes('text/plain')) continue
+      const strokes = strokesFromText(await (await item.getType('text/plain')).text())
+      if (strokes) return { kind: 'strokes', strokes }
+    }
+    return null
+  } catch {
+    return copied ? { kind: 'strokes', strokes: copied } : null
+  }
+}
 // Pen widths at full pressure, in page units, before Settings' scale (handwriting.ts).
 const SIZES = PEN_SIZES
 const ERASER_RADIUS = 8
@@ -377,7 +405,9 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
 
   // The Select tool's menu (right-click, or a tap with the pen's side button held),
   // where it was opened, on screen.
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  // `clip` is what's on the clipboard to paste there: undefined while it's being
+  // looked at, null if there's nothing.
+  const [menu, setMenu] = useState<{ x: number; y: number; clip?: Clip | null } | null>(null)
   useEffect(() => {
     if (!menu) return
     const onPointerDown = (event: PointerEvent): void => {
@@ -1008,6 +1038,13 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
       }
     }
     setMenu({ x: clientX, y: clientY })
+    // What Paste would put there, once the clipboard's been read (if this menu's
+    // still the one open).
+    readClipboard().then((clip) =>
+      setMenu((open) =>
+        open && open.x === clientX && open.y === clientY ? { ...open, clip } : open
+      )
+    )
   }
 
   // Takes away every stroke the eraser touches on its way from where it last was to
@@ -1523,14 +1560,17 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
           x={menu.x}
           y={menu.y}
           selected={hasStrokes}
-          canPaste={copied !== null}
+          paste={menu.clip === undefined ? 'checking' : (menu.clip?.kind ?? null)}
           onChoose={(action) => {
             setMenu(null)
             if (action === 'copy') copySelected()
             else if (action === 'cut') cutSelected()
             else if (action === 'duplicate') duplicateSelected()
             else if (action === 'delete') removePicked()
-            else if (copied) pasteStrokes(copied, menu.x, menu.y)
+            else if (menu.clip?.kind === 'images') {
+              addImages(menu.clip.files, menu.x, menu.y).catch(console.error)
+            } else if (menu.clip?.kind === 'strokes')
+              pasteStrokes(menu.clip.strokes, menu.x, menu.y)
           }}
         />
       )}
@@ -1876,25 +1916,33 @@ function ScrollRail({
 
 type MenuAction = 'copy' | 'cut' | 'duplicate' | 'paste' | 'delete'
 
-// The Select tool's menu: what can be done with the selected strokes, and Paste.
+// The Select tool's menu: what can be done with the selected strokes, and Paste
+// (of whatever's on the clipboard: images, or strokes).
 function InkMenu({
   x,
   y,
   selected,
-  canPaste,
+  paste,
   onChoose
 }: {
   x: number
   y: number
   selected: boolean
-  canPaste: boolean
+  // What Paste would put there: 'checking' while the clipboard's being read.
+  paste: Clip['kind'] | 'checking' | null
   onChoose: (action: MenuAction) => void
 }): React.JSX.Element {
+  const pasteName = paste === 'images' ? 'Paste image here' : 'Paste here'
   const items: { action: MenuAction; name: string; keys: string; enabled: boolean }[] = [
     { action: 'copy', name: 'Copy', keys: 'Ctrl+C', enabled: selected },
     { action: 'cut', name: 'Cut', keys: 'Ctrl+X', enabled: selected },
     { action: 'duplicate', name: 'Duplicate', keys: 'Ctrl+D', enabled: selected },
-    { action: 'paste', name: 'Paste here', keys: 'Ctrl+V', enabled: canPaste },
+    {
+      action: 'paste',
+      name: pasteName,
+      keys: 'Ctrl+V',
+      enabled: paste === 'images' || paste === 'strokes'
+    },
     { action: 'delete', name: 'Delete', keys: 'Del', enabled: selected }
   ]
   // Kept on screen, near a right or bottom edge.
