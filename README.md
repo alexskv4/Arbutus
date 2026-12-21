@@ -1,6 +1,6 @@
-# garden
+# Arbutus
 
-An Electron application with React and TypeScript
+Notes, handwriting and focus, in plain files. An Electron application with React and TypeScript.
 
 ## Recommended IDE Setup
 

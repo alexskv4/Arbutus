@@ -70,7 +70,7 @@ type Clip = { kind: 'images'; files: File[] } | { kind: 'strokes'; strokes: Stro
 
 // What's on the system clipboard now, if it's something to paste: the newest thing
 // copied, from anywhere. Failing that (the clipboard can't be read), strokes
-// copied in Garden.
+// copied in Arbutus.
 async function readClipboard(): Promise<Clip | null> {
   try {
     const items = await navigator.clipboard.read()
@@ -964,7 +964,7 @@ function InkEditor({ path, initialContent }: InkEditorProps): React.JSX.Element 
     if (!strokes.length) return false
     copy(strokes)
     navigator.clipboard?.writeText(strokesToText(strokes)).catch(() => {
-      // Only Paste in Garden, then.
+      // Only Paste in Arbutus, then.
     })
     return true
   }

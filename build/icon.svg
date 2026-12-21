@@ -1,11 +1,22 @@
-<!-- The app icon: the Arborist theme's pine, on a forest tile. The source for
-     build/icon.png, .ico and .icns and resources/icon.png (npm run icons). -->
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <rect width="24" height="24" rx="5" fill="#182a1e"/>
-  <rect x="0.5" y="0.5" width="23" height="23" rx="4.5" fill="none" stroke="#4a3523"/>
-  <g transform="translate(2 2.4)">
-    <rect x="9" y="16" width="2" height="3.4" fill="#8a6038"/>
-    <path d="M10 1L15 7.5H12.6L16.5 12.5H13.4L17.5 17.5H2.5L6.6 12.5H3.5L7.4 7.5H5Z" fill="#4f8f55"/>
-    <path d="M10 1L15 7.5H12.6L16.5 12.5H13.4L17.5 17.5H10Z" fill="#3d7845"/>
+<!-- The app icon: an arbutus, its tapering red trunk twisting up into a round crown,
+     with a strip of the yellow under-bark showing. No background, so it sits on any
+     colour. The source for build/icon.png, .ico and .icns and resources/icon.png
+     (npm run icons). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 37.5C40 35.5 42 32 43 26" stroke="#c9582f" stroke-width="3.6"/>
+    <path d="M25.5 61C26.5 52 35.5 49.5 34.8 42.5C34 36 25.2 35.5 26 26.5L30.4 26.5C30 33.5 41.6 35 41.3 42.5C41 50 34 53 34.5 61Z" fill="#c9582f" stroke="none"/>
+    <path d="M29.6 57.5C30.5 52.5 36.5 49.5 37 44.5" stroke="#e8c15e" stroke-width="1.4"/>
+  </g>
+  <g transform="translate(32 19) scale(1.15) translate(-32 -20)">
+    <g fill="#3d7f4a">
+      <circle cx="20" cy="24" r="8.5"/>
+      <circle cx="44" cy="23" r="10"/>
+    </g>
+    <g fill="#58a463">
+      <circle cx="32" cy="15.5" r="11"/>
+      <circle cx="21" cy="22" r="7"/>
+      <circle cx="43" cy="21" r="8.5"/>
+    </g>
   </g>
 </svg>

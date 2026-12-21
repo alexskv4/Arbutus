@@ -1,7 +1,8 @@
 {
-  "name": "garden",
+  "name": "arbutus",
+  "productName": "Arbutus",
   "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "description": "Notes, handwriting and focus, in plain files.",
   "main": "./out/main/index.js",
   "author": "example.com",
   "homepage": "https://electron-vite.org",

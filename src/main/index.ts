@@ -5,6 +5,14 @@ import icon from '../../resources/icon.png?asset'
 import { registerFocusHandlers } from './focus'
 import { registerGardenHandlers, registerGardenScheme } from './garden'
 
+// The app was called Garden before Arbutus, and Electron names the settings folder
+// (userData: settings.json, the page's localStorage) after the app. Keep using the
+// old folder so nothing set before the rename is lost. A folder given on purpose
+// (app.setPath before this runs) is left alone.
+if (app.getPath('userData') === join(app.getPath('appData'), app.getName())) {
+  app.setPath('userData', join(app.getPath('appData'), 'garden'))
+}
+
 registerGardenScheme()
 
 // The app draws its own top bar (the nav bar), in the theme's colours. On Windows
@@ -34,6 +42,19 @@ function createWindow(): void {
     }
   })
 
+  // In development electron-toolkit makes the app's ID electron.exe's own path (so
+  // notifications work without an installed shortcut), and Windows then gives the
+  // taskbar button electron.exe's icon. Give the window its own ID and the app's
+  // icon instead; notifications keep the app's ID. (Installed, the app's ID already
+  // matches its shortcut, which has the right icon.)
+  if (is.dev && process.platform === 'win32') {
+    mainWindow.setAppDetails({
+      appId: 'app.arbutus.dev',
+      appIconPath: join(__dirname, '../../build/icon.ico'),
+      relaunchDisplayName: 'Arbutus'
+    })
+  }
+
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
   })
@@ -59,7 +80,7 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('app.arbutus')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

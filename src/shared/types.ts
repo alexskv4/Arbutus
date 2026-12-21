@@ -47,7 +47,7 @@ export interface GardenApi {
   // links any more in the Recycle Bin.
   tidyImages: (paths: string[]) => Promise<void>
   // The focus timer's end: when the session running ends (ms since 1970), or null
-  // if none is, and what to tell you then if Garden isn't the window in front.
+  // if none is, and what to tell you then if Arbutus isn't the window in front.
   scheduleFocus: (at: number | null, message: { title: string; body: string }) => void
   // Calls `listener` when that time comes. Returns a function that stops it.
   onFocusDue: (listener: () => void) => () => void

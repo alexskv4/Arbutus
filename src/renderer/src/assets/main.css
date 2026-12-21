@@ -1,6 +1,6 @@
 @import './base.css';
 
-/* Garden tokens. A theme (themes/*.css) only needs to override these.
+/* Arbutus tokens. A theme (themes/*.css) only needs to override these.
    Declared on every [data-theme] element too, not just :root, so a theme preview
    inside the settings works out its own values from its own palette. */
 :root,

@@ -244,7 +244,7 @@ function after(from: FocusState, finished: boolean, at: number): FocusState {
 }
 
 // Ends the session running if its time is up: a chime, and it rings until it's
-// dismissed; then the next one. True if it did. (Sessions that ended while Garden
+// dismissed; then the next one. True if it did. (Sessions that ended while Arbutus
 // was closed end quietly, without either.)
 export function finishIfDue(quietly = false): boolean {
   let now = state.get()

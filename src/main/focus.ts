@@ -3,7 +3,7 @@ import { BrowserWindow, ipcMain, Notification } from 'electron'
 // The focus timer's end (renderer: focus.ts) is kept here, not in the page: a page's
 // own timers are slowed right down while its window is hidden or covered, which
 // could make a session end a minute late. When it's due, the page hears (and
-// chimes); if Garden isn't the window you're using, Windows says so too.
+// chimes); if Arbutus isn't the window you're using, Windows says so too.
 
 let due: ReturnType<typeof setTimeout> | null = null
 

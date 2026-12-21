@@ -1,7 +1,7 @@
 // Handwritten notes are SVG files (.ink.svg), so any browser or image viewer shows
 // them. Pages are stacked top to bottom, each a <g class="page">; each stroke is a
 // filled <path> that also keeps the pen points it was drawn from (data-points:
-// "x,y,pressure" in page units), so Garden can erase and redraw it later.
+// "x,y,pressure" in page units), so Arbutus can erase and redraw it later.
 
 // A US Letter page at 96 dpi, in page units.
 export const PAGE_WIDTH = 816
@@ -9,7 +9,7 @@ export const PAGE_HEIGHT = 1056
 const PAGE_GAP = 24
 const PAPER = '#ffffff'
 
-// The theme's ink colour. Viewers outside Garden draw it black.
+// The theme's ink colour. Viewers outside Arbutus draw it black.
 export const INK = 'currentColor'
 
 export interface Stroke {
@@ -211,7 +211,7 @@ function dot([x, y]: number[], radius: number): string {
 export const strokesToText = (strokes: Stroke[]): string =>
   serializeInk([{ images: [], strokes, extra: [] }], 'plain')
 
-// The strokes in clipboard text, or null if it isn't strokes Garden copied.
+// The strokes in clipboard text, or null if it isn't strokes Arbutus copied.
 export function strokesFromText(text: string): Stroke[] | null {
   if (!/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(text) || !text.includes('data-points')) return null
   try {
@@ -299,7 +299,7 @@ function toSegment(x: number, y: number, a: number[], b: number[]): number {
 export function parseInk(text: string): { pages: InkPage[]; paper: Paper | null } {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') {
-    throw new Error('This handwritten note isn’t an SVG file Garden can read.')
+    throw new Error('This handwritten note isn’t an SVG file Arbutus can read.')
   }
   const serializer = new XMLSerializer()
   const pages: InkPage[] = []
@@ -341,7 +341,7 @@ function strokeOf(path: Element): Stroke | null {
 const XLINK = 'http://www.w3.org/1999/xlink'
 const IMAGE_ATTRIBUTES = new Set(['href', 'xlink:href', 'x', 'y', 'width', 'height'])
 
-// An <image> Garden can show and move: a link to a file (or an https address) and a
+// An <image> Arbutus can show and move: a link to a file (or an https address) and a
 // plain box. Anything more (a transform, an embedded data: image...) stays as it was.
 function imageOf(element: Element): InkImage | null {
   if ([...element.attributes].some((attribute) => !IMAGE_ATTRIBUTES.has(attribute.name))) {
