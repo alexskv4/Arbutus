@@ -21,6 +21,8 @@ interface NavBarProps {
   onOpenSettings: (tab?: SettingsTab) => void
   // Opens a note (the focus log, from the focus timer).
   onOpenNote: (path: string) => void
+  // Opens the welcome guide again.
+  onHelp: () => void
   // Back and Forward through where you've been; missing when there's nowhere to go.
   onBack?: () => void
   onForward?: () => void
@@ -36,6 +38,7 @@ function NavBar({
   onGreenhouse,
   onOpenSettings,
   onOpenNote,
+  onHelp,
   onBack,
   onForward
 }: NavBarProps): React.JSX.Element {
@@ -105,6 +108,9 @@ function NavBar({
           }
         >
           <NavIcon name="greenhouse" />
+        </button>
+        <button className="nav-button" onClick={onHelp} title="Help: how Arbutus works (F1)">
+          <NavIcon name="help" />
         </button>
         <button className="nav-button" onClick={() => onOpenSettings()} title="Settings (Ctrl+,)">
           <NavIcon name="settings" />

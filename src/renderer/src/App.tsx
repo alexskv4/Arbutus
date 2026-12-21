@@ -10,6 +10,7 @@ import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
 import InkEditor from './components/InkEditor'
 import Settings, { type SettingsTab } from './components/Settings'
+import WelcomeGuide from './components/WelcomeGuide'
 import { growth, isBoard, isInk } from './files'
 import { saved } from './useAutosave'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
@@ -24,6 +25,9 @@ interface Place {
 }
 
 const START = { places: [{ kind: 'plot', path: '' } as Place], at: 0 }
+
+// Set once the welcome guide has been seen, so it only opens by itself once.
+const GUIDE_SEEN = 'welcome-guide-seen'
 // How many places Back can go through.
 const HISTORY_LIMIT = 100
 
@@ -71,6 +75,13 @@ function App(): React.JSX.Element {
 
   // Settings, if open: at which tab.
   const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null)
+  // The welcome guide: shown by itself once, the first time Arbutus opens.
+  const [guideOpen, setGuideOpen] = useState(() => !localStorage.getItem(GUIDE_SEEN))
+  const closeGuide = (): void => {
+    localStorage.setItem(GUIDE_SEEN, '1')
+    setGuideOpen(false)
+  }
+  const guide = guideOpen && <WelcomeGuide onClose={closeGuide} />
   const [theme, setTheme] = useState(savedTheme)
   // Where you've been, for Back and Forward; `at` is where you are now.
   const [history, setHistory] = useState<{ places: Place[]; at: number }>(START)
@@ -192,6 +203,11 @@ function App(): React.JSX.Element {
   // something's already handled the key: in a note, Ctrl+B makes text bold.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'F1' && !event.defaultPrevented) {
+        event.preventDefault()
+        setGuideOpen(true)
+        return
+      }
       if (!(event.ctrlKey || event.metaKey) || event.defaultPrevented) return
       if (event.key.toLowerCase() === 'b') {
         event.preventDefault()
@@ -253,7 +269,7 @@ function App(): React.JSX.Element {
       const target = event.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
       const open =
-        '.settings-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu, .ink-selection, .focus-panel'
+        '.settings-backdrop, .guide-backdrop, .item-menu, .plant-panel, .seed-rename, .cm-tooltip-autocomplete, .ink-paper-menu, .ink-selection, .focus-panel'
       if (document.querySelector(open)) return
       goUpRef.current()
     }
@@ -322,9 +338,12 @@ function App(): React.JSX.Element {
 
   if (!root) {
     return (
-      <div className="welcome">
-        <button onClick={openGarden}>Open garden</button>
-      </div>
+      <>
+        <div className="welcome">
+          <button onClick={openGarden}>Open garden</button>
+        </div>
+        {guide}
+      </>
     )
   }
 
@@ -369,6 +388,7 @@ function App(): React.JSX.Element {
           onGreenhouse={() => (inGreenhouse ? leaveGreenhouse() : goToFolder(GREENHOUSE))}
           onOpenSettings={(tab = 'themes') => setSettingsOpen(tab)}
           onOpenNote={selectNote}
+          onHelp={() => setGuideOpen(true)}
           onBack={history.at > 0 ? () => travel(-1) : undefined}
           onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}
         />
@@ -427,6 +447,7 @@ function App(): React.JSX.Element {
           )}
         </div>
       </main>
+      {guide}
       {settingsOpen && (
         <Settings
           tab={settingsOpen}
@@ -435,6 +456,10 @@ function App(): React.JSX.Element {
           paths={paths}
           onPaths={choosePaths}
           onClose={() => setSettingsOpen(null)}
+          onShowGuide={() => {
+            setSettingsOpen(null)
+            setGuideOpen(true)
+          }}
         />
       )}
     </div>

@@ -22,12 +22,13 @@ import {
   type ToolbarPlace
 } from '../handwriting'
 
-export type SettingsTab = 'themes' | 'focus' | 'handwriting'
+export type SettingsTab = 'themes' | 'focus' | 'handwriting' | 'help'
 
 const TAB_NAMES: Record<SettingsTab, string> = {
   themes: 'Themes',
   focus: 'Focus timer',
-  handwriting: 'Handwriting'
+  handwriting: 'Handwriting',
+  help: 'Help'
 }
 
 interface SettingsProps {
@@ -39,16 +40,19 @@ interface SettingsProps {
   paths: boolean
   onPaths: (on: boolean) => void
   onClose: () => void
+  // Closes Settings and opens the welcome guide.
+  onShowGuide: () => void
 }
 
-// The settings window: Themes, and the focus timer.
+// The settings window: themes, the focus timer, handwriting, and help.
 function Settings({
   tab: firstTab = 'themes',
   theme,
   onTheme,
   paths,
   onPaths,
-  onClose
+  onClose,
+  onShowGuide
 }: SettingsProps): React.JSX.Element {
   const [tab, setTab] = useState(firstTab)
 
@@ -87,12 +91,93 @@ function Settings({
             <FocusSettingsTab theme={theme} />
           ) : tab === 'handwriting' ? (
             <HandwritingTab />
+          ) : tab === 'help' ? (
+            <HelpTab onShowGuide={onShowGuide} />
           ) : (
             <ThemesTab theme={theme} onTheme={onTheme} paths={paths} onPaths={onPaths} />
           )}
         </section>
       </div>
     </div>
+  )
+}
+
+// Keyboard shortcuts, by where they work. (Kept short: the README has them all.)
+const SHORTCUTS: { place: string; keys: [string, string][] }[] = [
+  {
+    place: 'Anywhere',
+    keys: [
+      ['F1', 'Help'],
+      ['Ctrl+,', 'Settings'],
+      ['Ctrl+B', 'Show or hide the sidebar'],
+      ['Alt+← / Alt+→', 'Back and forward'],
+      ['Esc', 'Up a level']
+    ]
+  },
+  {
+    place: 'Notes',
+    keys: [
+      ['/', 'Add anything: headings, lists, to-dos, maths...'],
+      ['[[', 'Link to a note or folder'],
+      ['Ctrl+click', 'Follow a link'],
+      ['Ctrl+B / I / E', 'Bold, italic, code'],
+      ['Ctrl+K', 'Make a link'],
+      ['Ctrl+F / Ctrl+H', 'Find, and replace']
+    ]
+  },
+  {
+    place: 'Boards',
+    keys: [
+      ['Double-click', 'Add a card'],
+      ['Ctrl+D', 'Duplicate'],
+      ['Ctrl+A', 'Select everything'],
+      ['Alt while dragging', 'Place freely, without snapping']
+    ]
+  },
+  {
+    place: 'Handwriting',
+    keys: [
+      ['Pen side button or Shift', 'A straight line'],
+      ['Other end of the pen', 'Erase'],
+      ['Right-click', 'Copy, duplicate, paste or delete (with Select)']
+    ]
+  },
+  {
+    place: 'Everywhere you edit',
+    keys: [
+      ['Ctrl+Z / Ctrl+Y', 'Undo and redo'],
+      ['Ctrl+C / X / V', 'Copy, cut and paste']
+    ]
+  }
+]
+
+function HelpTab({ onShowGuide }: { onShowGuide: () => void }): React.JSX.Element {
+  return (
+    <>
+      <h2>Help</h2>
+      <p className="settings-hint">
+        A quick tour of what Arbutus does, and the keys worth knowing.
+      </p>
+      <button className="focus-start help-guide" onClick={onShowGuide}>
+        Show the welcome guide
+      </button>
+      <h3 className="settings-subheading">Keyboard shortcuts</h3>
+      {SHORTCUTS.map(({ place, keys }) => (
+        <section key={place} className="help-keys">
+          <h4>{place}</h4>
+          <dl>
+            {keys.map(([key, what]) => (
+              <div key={key}>
+                <dt>
+                  <kbd>{key}</kbd>
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </>
   )
 }
 

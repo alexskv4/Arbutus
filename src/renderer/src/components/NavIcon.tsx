@@ -16,6 +16,8 @@ const PATHS = {
   // A tomato, for the focus timer: round fruit, a stalk and two leaves.
   tomato:
     'M8 5.6C5 5.6 2.6 7.4 2.6 10C2.6 12.4 5 14.2 8 14.2C11 14.2 13.4 12.4 13.4 10C13.4 7.4 11 5.6 8 5.6ZM8 5.6V2.6M8 5.6C7 4.4 5.6 4.2 4.6 4.8M8 5.6C9 4.4 10.4 4.2 11.4 4.8',
+  // A question mark in a circle, for help.
+  help: 'M8 14.2A6.2 6.2 0 1 0 8 1.8A6.2 6.2 0 1 0 8 14.2ZM6.2 6.3C6.2 5.2 7 4.5 8 4.5C9 4.5 9.8 5.2 9.8 6.2C9.8 7.6 8 7.7 8 9.2M8 11.4V11.5',
   // A little glasshouse.
   greenhouse: 'M2 14V7L8 2.5L14 7V14ZM8 2.5V14M2 9.5H14M5 5V14M11 5V14',
   // A sprout, for the whole garden.
