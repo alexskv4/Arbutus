@@ -1152,7 +1152,7 @@ interface ConfirmTrashProps {
 // "Are you sure?" for a plot that still has things in it.
 function ConfirmTrash({ confirming, onCancel, onConfirm }: ConfirmTrashProps): React.JSX.Element {
   const { name, plants, plots } = confirming
-  const contents = [plants && plural(plants, 'plant'), plots && plural(plots, 'plot')]
+  const contents = [plants && plural(plants, 'note'), plots && plural(plots, 'folder')]
     .filter(Boolean)
     .join(' and ')
   return (
@@ -1206,7 +1206,7 @@ function Bed(props: BedProps): React.JSX.Element {
             <input
               className="plot-name editing"
               defaultValue={folder.name}
-              aria-label="New plot name"
+              aria-label="New folder name"
               autoFocus
               onFocus={(event) => event.currentTarget.select()}
               onClick={(event) => event.stopPropagation()}

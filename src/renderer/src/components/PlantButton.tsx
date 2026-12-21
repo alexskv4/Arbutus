@@ -5,10 +5,10 @@ import { messageOf } from '../errors'
 import NavIcon from './NavIcon'
 
 const PLANT_LABELS: Record<TreeNode['kind'], { label: string; placeholder: string }> = {
-  note: { label: 'Seed', placeholder: 'Name your seed' },
+  note: { label: 'Note', placeholder: 'Name your note' },
   board: { label: 'Board', placeholder: 'Name your board' },
   ink: { label: 'Ink', placeholder: 'Name your handwritten note' },
-  folder: { label: 'Plot', placeholder: 'Name your plot' }
+  folder: { label: 'Folder', placeholder: 'Name your folder' }
 }
 
 interface PlantButtonProps {
@@ -16,7 +16,8 @@ interface PlantButtonProps {
   onPlant: (kind: TreeNode['kind'], name: string) => Promise<() => void>
 }
 
-// The + in the nav bar: plant a seed (note) or a new plot (folder) where you are.
+// The + in the nav bar: plant a note, board or handwritten note, or a new plot
+// (folder), where you are.
 function PlantButton({ onPlant }: PlantButtonProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<TreeNode['kind']>('note')

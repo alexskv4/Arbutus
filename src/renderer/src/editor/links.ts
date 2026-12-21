@@ -106,10 +106,10 @@ function relativeHref(notePath: string, target: string, kind: Kind): string {
 }
 
 const NAMES: Record<Kind, string> = {
-  note: 'Tree',
+  note: 'Note',
   board: 'Board',
   ink: 'Handwritten note',
-  folder: 'Plot'
+  folder: 'Folder'
 }
 
 // A web address written without "https://" ("www.example.com", "example.com/page").

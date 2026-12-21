@@ -268,7 +268,7 @@ async function freeName(root: string, folder: string, name: string): Promise<str
 // Resolves to how many other files had links updated.
 export async function relocate(root: string, from: string, to: string): Promise<number> {
   if (from === to) return 0
-  if (to === from || to.startsWith(from + '/')) throw new Error("A plot can't go inside itself.")
+  if (to === from || to.startsWith(from + '/')) throw new Error("A folder can't go inside itself.")
   // Windows names ignore case, so a case-only rename is the same file, not a clash.
   if (from.toLowerCase() !== to.toLowerCase() && (await exists(join(root, to)))) {
     throw new Error('Something with that name is already there.')

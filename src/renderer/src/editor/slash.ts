@@ -102,7 +102,7 @@ function commands(notePath: string): Command[] {
       }
     },
     {
-      label: 'Link to tree or plot',
+      label: 'Link to note or folder',
       detail: '[[',
       type: 'pagelink',
       // Opens the "[[" list of everything in the garden (links.ts).

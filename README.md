@@ -24,7 +24,7 @@
 
 ## What is Arbutus?
 
-Arbutus is a note-taking and thought-management space for your thoughts, ideas and goals. Every folder is a plot, and every note is a plant that grows as you write in it. Walk through your garden, zoom into a plot, and pick up where you left off.
+Arbutus is a note-taking and thought-management space for your thoughts, ideas and goals. Every folder is a fenced bed, and every note is a plant that grows as you write in it. Walk through your garden, zoom into a folder, and pick up where you left off.
 
 - **Three kinds of notes.** Markdown notes, free-form boards and handwritten pages, so you choose how much structure you want.
 - **Built for touch and pen.** Pinch, pan, fling and write. Every view works with a finger, a stylus or a mouse.
@@ -34,7 +34,7 @@ Arbutus is a note-taking and thought-management space for your thoughts, ideas a
 
 ## A garden you can walk through
 
-Open any folder as your garden. Folders become fenced plots with stone paths between them, and notes grow from sprouts into full trees as they get longer. Zoom in on a plot to step inside it, and zoom back out to climb up a level.
+Open any folder as your garden. Folders are drawn as fenced beds with stone paths between them, and notes grow from sprouts into full trees as they get longer. Zoom in on a folder to step inside it, and zoom back out to climb up a level.
 
 <table>
   <tr>
@@ -48,8 +48,8 @@ Open any folder as your garden. Folders become fenced plots with stone paths bet
 </table>
 
 - **Getting around:** scroll or drag to pan, and pinch or Ctrl+scroll to zoom. Use Back and Forward with Alt+←/→ or your mouse's side buttons.
-- **Rearranging:** drag a note or a plot onto another plot to move it. Links that pointed at it are updated everywhere, and its images move with it.
-- **Planting:** use **+** to plant a note, a board, a handwritten page or a new plot. Right-click anything to open, rename or delete it.
+- **Rearranging:** drag a note or a folder onto another folder to move it. Links that pointed at it are updated everywhere, and its images move with it.
+- **Planting:** use **+** to plant a note, a board, a handwritten page or a new folder. Right-click anything to open, rename or delete it.
 - **Deleting is safe:** things you delete go to the Recycle Bin, never straight into the void.
 - **The sidebar:** a file tree (Ctrl+B) is there whenever you'd rather see a list.
 
@@ -75,7 +75,7 @@ For your most structured and fast-paced writing. Markdown renders as you type: h
 </table>
 
 - **To-dos with due dates and repeats:** `📅 2026-12-24` and `🔁 every week` show up as chips. Tick a repeating task and the next one is planned for you. The format is compatible with the Obsidian Tasks plugin.
-- **Links between notes:** type `[[` to search every note, board and plot, and Ctrl+click to follow a link. Links are ordinary relative Markdown links, so they work in any other editor too.
+- **Links between notes:** type `[[` to search every note, board and folder, and Ctrl+click to follow a link. Links are ordinary relative Markdown links, so they work in any other editor too.
 - **Images:** paste or drop them straight into a note. They're saved next to it.
 - **Find and replace:** Ctrl+F and Ctrl+H, with a match count and a case toggle.
 
@@ -155,8 +155,8 @@ A Pomodoro timer lives in the top bar. Tag each session with the class or projec
   </tr>
 </table>
 
-- **Three themes:** Default, Arborist and Sakura. Each one changes the plants, plots, paths and chime, and even the colour of the window's own buttons.
-- **Paths:** stone paths and gates between plots, if you like them.
+- **Three themes:** Default, Arborist and Sakura. Each one changes the plants, folders, paths and chime, and even the colour of the window's own buttons.
+- **Paths:** stone paths and gates between folders, if you like them.
 - **Focus timer:** session lengths, auto-start, chimes and tags.
 - **Handwriting:** pen width scale and toolbar position.
 
