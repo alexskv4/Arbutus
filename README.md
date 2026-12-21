@@ -1,34 +1,3 @@
-# Arbutus
+# The Digital Garden
 
-Notes, handwriting and focus, in plain files. An Electron application with React and TypeScript.
-
-## Recommended IDE Setup
-
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
-
-## Project Setup
-
-### Install
-
-```bash
-$ npm install
-```
-
-### Development
-
-```bash
-$ npm run dev
-```
-
-### Build
-
-```bash
-# For windows
-$ npm run build:win
-
-# For macOS
-$ npm run build:mac
-
-# For Linux
-$ npm run build:linux
-```
+<img width="2875" height="1618" alt="image" src="https://github.com/user-attachments/assets/02efbaf4-0edd-4a25-8dd3-e026857353be" />
