@@ -21,14 +21,16 @@ import {
   useToolbarPlace,
   type ToolbarPlace
 } from '../handwriting'
+import { RELEASES, VERSION, type Release } from '../guides'
 
-export type SettingsTab = 'themes' | 'focus' | 'handwriting' | 'help'
+export type SettingsTab = 'themes' | 'focus' | 'handwriting' | 'help' | 'updates'
 
 const TAB_NAMES: Record<SettingsTab, string> = {
   themes: 'Themes',
   focus: 'Focus timer',
   handwriting: 'Handwriting',
-  help: 'Help'
+  help: 'Help',
+  updates: 'Updates'
 }
 
 interface SettingsProps {
@@ -42,6 +44,8 @@ interface SettingsProps {
   onClose: () => void
   // Closes Settings and opens the welcome guide.
   onShowGuide: () => void
+  // Closes Settings and shows what was new in a release.
+  onShowRelease: (release: Release) => void
 }
 
 // The settings window: themes, the focus timer, handwriting, and help.
@@ -52,7 +56,8 @@ function Settings({
   paths,
   onPaths,
   onClose,
-  onShowGuide
+  onShowGuide,
+  onShowRelease
 }: SettingsProps): React.JSX.Element {
   const [tab, setTab] = useState(firstTab)
 
@@ -93,6 +98,8 @@ function Settings({
             <HandwritingTab />
           ) : tab === 'help' ? (
             <HelpTab onShowGuide={onShowGuide} />
+          ) : tab === 'updates' ? (
+            <UpdatesTab onShowRelease={onShowRelease} />
           ) : (
             <ThemesTab theme={theme} onTheme={onTheme} paths={paths} onPaths={onPaths} />
           )}
@@ -150,6 +157,43 @@ const SHORTCUTS: { place: string; keys: [string, string][] }[] = [
     ]
   }
 ]
+
+// Every release's notes, newest first, each able to show its cards again.
+function UpdatesTab({
+  onShowRelease
+}: {
+  onShowRelease: (release: Release) => void
+}): React.JSX.Element {
+  return (
+    <>
+      <h2>Updates</h2>
+      <p className="settings-hint">
+        You’re on Arbutus {VERSION}. What came in each version, newest first.
+      </p>
+      {RELEASES.map((release) => (
+        <section key={release.version} className="release">
+          <div className="release-head">
+            <h3 className="settings-subheading">
+              Version {release.version}
+              {release.version === VERSION && <span className="release-current">This version</span>}
+            </h3>
+            {release.date && <span className="release-date">{release.date}</span>}
+            <button className="focus-control" onClick={() => onShowRelease(release)}>
+              Show
+            </button>
+          </div>
+          <ul className="release-notes">
+            {release.cards.map((card) => (
+              <li key={card.title}>
+                <b>{card.title}.</b> {card.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
 
 function HelpTab({ onShowGuide }: { onShowGuide: () => void }): React.JSX.Element {
   return (

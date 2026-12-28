@@ -10,7 +10,8 @@ import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
 import InkEditor from './components/InkEditor'
 import Settings, { type SettingsTab } from './components/Settings'
-import WelcomeGuide from './components/WelcomeGuide'
+import Guide from './components/Guide'
+import { releasesSince, VERSION, WELCOME, type Release } from './guides'
 import { growth, isBoard, isInk } from './files'
 import { saved } from './useAutosave'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
@@ -28,6 +29,24 @@ const START = { places: [{ kind: 'plot', path: '' } as Place], at: 0 }
 
 // Set once the welcome guide has been seen, so it only opens by itself once.
 const GUIDE_SEEN = 'welcome-guide-seen'
+// The version last opened, to show what's new once after an update.
+const VERSION_SEEN = 'version-seen'
+
+// The guide showing: the welcome, or what's new in some releases.
+type GuideShown = { kind: 'welcome' } | { kind: 'news'; releases: Release[] }
+
+// What opens by itself at launch: the welcome guide the very first time, or what's
+// new after an update (once: it's marked seen when closed). With nothing to show,
+// this version is marked seen straight away.
+function guideAtLaunch(): GuideShown | null {
+  if (!localStorage.getItem(GUIDE_SEEN)) return { kind: 'welcome' }
+  const seen = localStorage.getItem(VERSION_SEEN)
+  // (No version seen: from before updates were noticed. Nothing to catch up on.)
+  const news = seen ? releasesSince(seen) : []
+  if (news.length) return { kind: 'news', releases: news }
+  localStorage.setItem(VERSION_SEEN, VERSION)
+  return null
+}
 // How many places Back can go through.
 const HISTORY_LIMIT = 100
 
@@ -75,13 +94,15 @@ function App(): React.JSX.Element {
 
   // Settings, if open: at which tab.
   const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null)
-  // The welcome guide: shown by itself once, the first time Arbutus opens.
-  const [guideOpen, setGuideOpen] = useState(() => !localStorage.getItem(GUIDE_SEEN))
+  // The welcome guide or what's new, if showing (guideAtLaunch).
+  const [guideShown, setGuideShown] = useState(guideAtLaunch)
   const closeGuide = (): void => {
     localStorage.setItem(GUIDE_SEEN, '1')
-    setGuideOpen(false)
+    localStorage.setItem(VERSION_SEEN, VERSION)
+    setGuideShown(null)
   }
-  const guide = guideOpen && <WelcomeGuide onClose={closeGuide} />
+  const showWelcome = (): void => setGuideShown({ kind: 'welcome' })
+  const guide = guideShown && <GuideFor shown={guideShown} onClose={closeGuide} />
   const [theme, setTheme] = useState(savedTheme)
   // Where you've been, for Back and Forward; `at` is where you are now.
   const [history, setHistory] = useState<{ places: Place[]; at: number }>(START)
@@ -205,7 +226,7 @@ function App(): React.JSX.Element {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'F1' && !event.defaultPrevented) {
         event.preventDefault()
-        setGuideOpen(true)
+        showWelcome()
         return
       }
       if (!(event.ctrlKey || event.metaKey) || event.defaultPrevented) return
@@ -388,7 +409,7 @@ function App(): React.JSX.Element {
           onGreenhouse={() => (inGreenhouse ? leaveGreenhouse() : goToFolder(GREENHOUSE))}
           onOpenSettings={(tab = 'themes') => setSettingsOpen(tab)}
           onOpenNote={selectNote}
-          onHelp={() => setGuideOpen(true)}
+          onHelp={showWelcome}
           onBack={history.at > 0 ? () => travel(-1) : undefined}
           onForward={history.at < history.places.length - 1 ? () => travel(1) : undefined}
         />
@@ -458,11 +479,49 @@ function App(): React.JSX.Element {
           onClose={() => setSettingsOpen(null)}
           onShowGuide={() => {
             setSettingsOpen(null)
-            setGuideOpen(true)
+            showWelcome()
+          }}
+          onShowRelease={(release) => {
+            setSettingsOpen(null)
+            setGuideShown({ kind: 'news', releases: [release] })
           }}
         />
       )}
     </div>
+  )
+}
+
+// The guide's cards for the welcome, or for what's new in some releases (each
+// card saying which version it's new in).
+function GuideFor({
+  shown,
+  onClose
+}: {
+  shown: GuideShown
+  onClose: () => void
+}): React.JSX.Element {
+  if (shown.kind === 'welcome') {
+    return (
+      <Guide
+        label="Welcome to Arbutus"
+        eyebrow={() => 'Welcome to Arbutus'}
+        cards={WELCOME}
+        finish="Start planting"
+        onClose={onClose}
+      />
+    )
+  }
+  const cards = shown.releases.flatMap((release) => release.cards)
+  const versions = shown.releases.flatMap((release) => release.cards.map(() => release.version))
+  return (
+    <Guide
+      key={versions.join()}
+      label={`What’s new in Arbutus ${shown.releases[0].version}`}
+      eyebrow={(index) => `New in Arbutus ${versions[index]}`}
+      cards={cards}
+      finish="Got it"
+      onClose={onClose}
+    />
   )
 }
 
