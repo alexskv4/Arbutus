@@ -11,6 +11,7 @@ import NoteEditor from './components/NoteEditor'
 import InkEditor from './components/InkEditor'
 import Settings, { type SettingsTab } from './components/Settings'
 import Guide from './components/Guide'
+import icon from '../../../resources/icon.png'
 import { releasesSince, VERSION, WELCOME, type Release } from './guides'
 import { growth, isBoard, isInk } from './files'
 import { saved } from './useAutosave'
@@ -361,7 +362,13 @@ function App(): React.JSX.Element {
     return (
       <>
         <div className="welcome">
-          <button onClick={openGarden}>Open garden</button>
+          <img src={icon} alt="" className="welcome-logo" />
+          <h1 className="welcome-title">Where should your notes live?</h1>
+          <p className="welcome-text">
+            Arbutus saves everything you write as ordinary files in one folder: your garden. Choose
+            an empty folder to start fresh, or one that already has notes in it.
+          </p>
+          <button onClick={openGarden}>Choose a folder for your notes</button>
         </div>
         {guide}
       </>
@@ -381,8 +388,8 @@ function App(): React.JSX.Element {
             <button
               className="garden-switch nav-button"
               onClick={openGarden}
-              title="Open another garden"
-              aria-label="Open another garden"
+              title="Switch to another notes folder"
+              aria-label="Switch to another notes folder"
             >
               <NavIcon name="switch" />
             </button>

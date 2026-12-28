@@ -214,7 +214,7 @@ npm run build:mac     # macOS
 npm run build:linux   # Linux
 ```
 
-Then pick a folder with **Open garden** and start planting.
+Then click **Choose a folder for your notes**, pick an empty folder (or one that already has notes), and start planting.
 
 ## Built with
 

@@ -190,7 +190,7 @@ async function findTasks(root: string, dir: string): Promise<FoundTask[]> {
 export function registerGardenHandlers(): void {
   ipcMain.handle('garden:open', async () => {
     const result = await dialog.showOpenDialog({
-      title: 'Open garden',
+      title: 'Choose a folder for your notes',
       properties: ['openDirectory', 'createDirectory']
     })
     if (result.canceled || result.filePaths.length === 0) return null

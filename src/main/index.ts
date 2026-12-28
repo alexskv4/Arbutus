@@ -6,14 +6,6 @@ import icon from '../../resources/icon.png?asset'
 import { registerFocusHandlers } from './focus'
 import { registerGardenHandlers, registerGardenScheme } from './garden'
 
-// The app was called Garden before Arbutus, and Electron names the settings folder
-// (userData: settings.json, the page's localStorage) after the app. Keep using the
-// old folder so nothing set before the rename is lost. A folder given on purpose
-// (app.setPath before this runs) is left alone.
-if (app.getPath('userData') === join(app.getPath('appData'), app.getName())) {
-  app.setPath('userData', join(app.getPath('appData'), 'garden'))
-}
-
 registerGardenScheme()
 
 // The app draws its own top bar (the nav bar), in the theme's colours. On Windows
