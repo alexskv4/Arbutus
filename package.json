@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "description": "Notes, handwriting and focus, in plain files.",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Alex Skvortsov",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/alexskv4/Arbutus",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
@@ -18,6 +19,7 @@
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
+    "build:store": "npm run build && electron-builder --win appx",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
     "icons": "electron scripts/icons.mjs"

@@ -5,8 +5,11 @@ directories:
 files:
   - '!**/.vscode/*'
   - '!src/*'
+  # The README's and the Store's pictures, and the icon-making script: not needed to run.
+  - '!docs/**'
+  - '!scripts/**'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md,CLAUDE.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
@@ -18,13 +21,25 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+# The Microsoft Store package (npm run build:store). Its identity is the one Partner
+# Center gave the app (Product identity); the Store signs it when it's submitted.
+# Its tile and taskbar pictures are in build/appx (npm run icons).
+appx:
+  identityName: AlexSkvortsov.Arbutus
+  publisher: CN=4FB13108-3F3F-4D47-ADA1-CCDFEF088C89
+  publisherDisplayName: Alex Skvortsov
+  applicationId: Arbutus
+  displayName: Arbutus
+  backgroundColor: transparent
+  showNameOnTiles: false
+  languages:
+    - en-US
+  # Windows 10 1809 and later (what Electron runs on), tested up to Windows 11 24H2.
+  minVersion: 10.0.17763.0
+  maxVersionTested: 10.0.26100.0
+  artifactName: ${name}-${version}-store.${ext}
 mac:
   entitlementsInherit: build/entitlements.mac.plist
-  extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
@@ -33,11 +48,8 @@ linux:
     - AppImage
     - snap
     - deb
-  maintainer: electronjs.org
+  maintainer: Alex Skvortsov
   category: Utility
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
-publish:
-  provider: generic
-  url: https://example.com/auto-updates

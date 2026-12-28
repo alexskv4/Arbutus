@@ -54,4 +54,7 @@ export interface GardenApi {
   // Colours the window's own buttons (minimise, maximise, close) to match the
   // theme: the bar behind them, and the symbols.
   setTitleBarColors: (color: string, symbolColor: string) => void
+  // Arbutus's licence (the GPL) and the notices of the open-source software in it,
+  // for Settings > About. Null for either that isn't there (as in development).
+  licenses: () => Promise<{ license: string | null; notices: string | null }>
 }

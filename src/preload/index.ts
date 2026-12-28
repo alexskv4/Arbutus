@@ -22,7 +22,8 @@ const api: GardenApi = {
     return () => ipcRenderer.removeListener('focus:due', handler)
   },
   setTitleBarColors: (color, symbolColor) =>
-    ipcRenderer.send('window:title-bar', color, symbolColor)
+    ipcRenderer.send('window:title-bar', color, symbolColor),
+  licenses: () => ipcRenderer.invoke('app:licenses')
 }
 
 if (process.contextIsolated) {

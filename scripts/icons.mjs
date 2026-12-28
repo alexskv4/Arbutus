@@ -1,5 +1,6 @@
 // Makes the app's icon files from build/icon.svg: build/icon.png, icon.ico and
-// icon.icns (for the installers) and resources/icon.png (for the window).
+// icon.icns (for the installers), resources/icon.png (for the window), and the
+// Microsoft Store package's tiles and logos in build/appx.
 // Run with `npm run icons`. It uses Electron itself to draw the SVG, so it needs
 // nothing else installed.
 import { app, BrowserWindow } from 'electron'
@@ -24,6 +25,61 @@ async function render(win, size) {
       image.src = ${JSON.stringify('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))}
     })`)
   return Buffer.from(dataUrl.split(',')[1], 'base64')
+}
+
+// The SVG drawn `logo` pixels across, centred on a clear `width` × `height` PNG:
+// the Microsoft Store package's tiles and logos.
+async function renderTile(win, width, height, logo) {
+  const dataUrl = await win.webContents.executeJavaScript(`
+    new Promise((resolve, reject) => {
+      const image = new Image()
+      image.onload = () => {
+        const canvas = document.createElement('canvas')
+        canvas.width = ${width}
+        canvas.height = ${height}
+        const s = ${logo}
+        canvas.getContext('2d').drawImage(image, (${width} - s) / 2, (${height} - s) / 2, s, s)
+        resolve(canvas.toDataURL('image/png'))
+      }
+      image.onerror = () => reject(new Error('The icon SVG could not be drawn'))
+      image.src = ${JSON.stringify('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))}
+    })`)
+  return Buffer.from(dataUrl.split(',')[1], 'base64')
+}
+
+// The Store package's pictures (build/appx, picked up by electron-builder): each at
+// 100%, 200% and 400% scale, and the taskbar/Start icon at exact sizes too, so
+// Windows never has to blur one up. `logo` is how much of the tile the tree fills.
+const TILES = [
+  { name: 'StoreLogo', width: 50, height: 50, logo: 1 },
+  { name: 'Square44x44Logo', width: 44, height: 44, logo: 1 },
+  { name: 'SmallTile', width: 71, height: 71, logo: 0.7 },
+  { name: 'Square150x150Logo', width: 150, height: 150, logo: 0.6 },
+  { name: 'Wide310x150Logo', width: 310, height: 150, logo: 0.6 },
+  { name: 'LargeTile', width: 310, height: 310, logo: 0.55 }
+]
+const SCALES = [100, 200, 400]
+// The taskbar and Start icon at the sizes Windows asks for; "unplated" ones are
+// shown with no coloured square behind them.
+const TARGET_SIZES = [16, 24, 32, 48, 256]
+
+async function writeAppxAssets(win) {
+  const dir = path.join(root, 'build', 'appx')
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.mkdirSync(dir, { recursive: true })
+  for (const { name, width, height, logo } of TILES) {
+    for (const scale of SCALES) {
+      const w = Math.round((width * scale) / 100)
+      const h = Math.round((height * scale) / 100)
+      const png = await renderTile(win, w, h, Math.round(Math.min(w, h) * logo))
+      fs.writeFileSync(path.join(dir, `${name}.scale-${scale}.png`), png)
+    }
+  }
+  for (const size of TARGET_SIZES) {
+    const png = await renderTile(win, size, size, size)
+    fs.writeFileSync(path.join(dir, `Square44x44Logo.targetsize-${size}.png`), png)
+    fs.writeFileSync(path.join(dir, `Square44x44Logo.targetsize-${size}_altform-unplated.png`), png)
+  }
 }
 
 // Windows .ico: a directory of images, each stored as a PNG.
@@ -85,6 +141,9 @@ app.whenReady().then(async () => {
       { type: 'ic10', png: png[1024] }
     ])
   )
-  console.log('Icons written: build/icon.png, icon.ico, icon.icns and resources/icon.png')
+  await writeAppxAssets(win)
+  console.log(
+    'Icons written: build/icon.png, icon.ico, icon.icns, resources/icon.png and build/appx/'
+  )
   app.quit()
 })

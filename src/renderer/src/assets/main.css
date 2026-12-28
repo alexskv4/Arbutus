@@ -5035,3 +5035,62 @@ html.retiling::view-transition-new(root) {
   color: var(--ev-c-text-1);
   font-weight: 600;
 }
+
+/* Settings' About tab: the logo and version, the licence notice, and the licence
+   or the open-source notices, shown in a scrolling box. */
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.about-logo {
+  width: 64px;
+  height: 64px;
+}
+
+.about-head .settings-hint {
+  margin: 2px 0 0;
+}
+
+.about-text {
+  margin: 0 0 12px;
+  color: var(--ev-c-text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.about-text a {
+  color: var(--accent);
+}
+
+.about-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 12px;
+}
+
+.about-buttons .focus-control {
+  min-height: 38px;
+}
+
+.about-buttons .focus-control.picked {
+  color: var(--nav-text-current);
+  background: var(--ev-c-gray-3);
+}
+
+.about-licence {
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--color-background-soft);
+  color: var(--ev-c-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  user-select: text;
+}

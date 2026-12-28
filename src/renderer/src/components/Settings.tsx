@@ -22,15 +22,17 @@ import {
   type ToolbarPlace
 } from '../handwriting'
 import { RELEASES, VERSION, type Release } from '../guides'
+import icon from '../../../../resources/icon.png'
 
-export type SettingsTab = 'themes' | 'focus' | 'handwriting' | 'help' | 'updates'
+export type SettingsTab = 'themes' | 'focus' | 'handwriting' | 'help' | 'updates' | 'about'
 
 const TAB_NAMES: Record<SettingsTab, string> = {
   themes: 'Themes',
   focus: 'Focus timer',
   handwriting: 'Handwriting',
   help: 'Help',
-  updates: 'Updates'
+  updates: 'Updates',
+  about: 'About'
 }
 
 interface SettingsProps {
@@ -100,6 +102,8 @@ function Settings({
             <HelpTab onShowGuide={onShowGuide} />
           ) : tab === 'updates' ? (
             <UpdatesTab onShowRelease={onShowRelease} />
+          ) : tab === 'about' ? (
+            <AboutTab />
           ) : (
             <ThemesTab theme={theme} onTheme={onTheme} paths={paths} onPaths={onPaths} />
           )}
@@ -157,6 +161,74 @@ const SHORTCUTS: { place: string; keys: [string, string][] }[] = [
     ]
   }
 ]
+
+// Where Arbutus's source code is, as the GPL asks it be offered.
+const SOURCE = 'https://github.com/alexskv4/Arbutus'
+
+// Who made Arbutus, its licence (GPL 3.0 or later), where its source is, and the
+// notices of the open-source software in it.
+function AboutTab(): React.JSX.Element {
+  const [texts, setTexts] = useState<{ license: string | null; notices: string | null } | null>(
+    null
+  )
+  const [showing, setShowing] = useState<'license' | 'notices' | null>(null)
+
+  useEffect(() => {
+    window.api.licenses().then(setTexts, console.error)
+  }, [])
+
+  const text = showing && texts?.[showing === 'license' ? 'license' : 'notices']
+  const toggle = (which: 'license' | 'notices'): void =>
+    setShowing((now) => (now === which ? null : which))
+
+  return (
+    <>
+      <div className="about-head">
+        <img src={icon} alt="" className="about-logo" />
+        <div>
+          <h2>Arbutus</h2>
+          <p className="settings-hint">Version {VERSION}</p>
+        </div>
+      </div>
+      <p className="about-text">
+        Notes, handwriting and focus, in plain files. Copyright © 2026 Alex Skvortsov.
+      </p>
+      <p className="about-text">
+        Arbutus is free software: you can share it and change it under the terms of the GNU General
+        Public License, version 3 or (at your option) any later version. It comes with no warranty.
+        The source code is at{' '}
+        <a href={SOURCE} target="_blank" rel="noreferrer">
+          {SOURCE.replace('https://', '')}
+        </a>
+        .
+      </p>
+      <div className="about-buttons">
+        <button
+          className={showing === 'license' ? 'focus-control picked' : 'focus-control'}
+          onClick={() => toggle('license')}
+          aria-expanded={showing === 'license'}
+        >
+          The licence (GPL 3.0)
+        </button>
+        <button
+          className={showing === 'notices' ? 'focus-control picked' : 'focus-control'}
+          onClick={() => toggle('notices')}
+          aria-expanded={showing === 'notices'}
+        >
+          Open-source notices
+        </button>
+      </div>
+      {showing && (
+        <pre className="about-licence">
+          {text ??
+            (texts
+              ? 'Not here in development: it comes with the built app (npm run build).'
+              : 'Loading…')}
+        </pre>
+      )}
+    </>
+  )
+}
 
 // Every release's notes, newest first, each able to show its cards again.
 function UpdatesTab({

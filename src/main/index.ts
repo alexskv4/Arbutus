@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
+import { readFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerFocusHandlers } from './focus'
@@ -80,7 +81,9 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('app.arbutus')
+  // Installed from the Microsoft Store, the package gives the app its ID (and its
+  // notifications and taskbar button go by it): setting another would break those.
+  if (!process.windowsStore) electronApp.setAppUserModelId('app.arbutus')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -91,6 +94,17 @@ app.whenReady().then(() => {
 
   registerGardenHandlers()
   registerFocusHandlers()
+
+  // Settings > About: Arbutus's own licence (LICENSE, packed with the app) and the
+  // notices of the open-source software in it (written by the build:
+  // electron.vite.config.ts). Null for either that isn't there (as in development).
+  ipcMain.handle('app:licenses', async () => {
+    const read = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null)
+    return {
+      license: await read(join(app.getAppPath(), 'LICENSE')),
+      notices: await read(join(__dirname, '../renderer/third-party-notices.txt'))
+    }
+  })
 
   // The page tells us its theme's colours for the window's buttons.
   ipcMain.on('window:title-bar', (event, color: unknown, symbolColor: unknown) => {

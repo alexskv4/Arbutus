@@ -218,4 +218,14 @@ Then pick a folder with **Open garden** and start planting.
 
 ## Built with
 
-[Electron](https://www.electronjs.org/), [React](https://react.dev/), [CodeMirror](https://codemirror.net/) for the editor, [KaTeX](https://katex.org/) for the maths, and [react-markdown](https://github.com/remarkjs/react-markdown) for rendering on cards. The garden art, handwriting engine and chimes are all drawn and synthesised in code. There are no image or sound assets.
+[Electron](https://www.electronjs.org/), [React](https://react.dev/), [CodeMirror](https://codemirror.net/) for the editor, [KaTeX](https://katex.org/) for the maths, and [react-markdown](https://github.com/remarkjs/react-markdown) for rendering on cards. The garden art, handwriting engine and chimes are all drawn and synthesised in code.
+
+## License
+
+Copyright © 2026 Alex Skvortsov.
+
+Arbutus is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+Arbutus is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. See the [GNU General Public License](LICENSE) for more details.
+
+The open-source libraries it includes keep their own licenses. Their notices are listed in the app under **Settings → About**.
