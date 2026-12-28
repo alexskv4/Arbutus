@@ -100,8 +100,8 @@ For when you need the most flexibility: handwritten pages that feel like paper. 
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/ink.png" alt="A handwritten physics sketch" /></td>
-    <td><img src="docs/screenshots/ink-select.png" alt="Selecting strokes with the lasso" /></td>
+    <td><img src="docs/screenshots/ink.png" alt="Handwritten study notes on Q-learning" /></td>
+    <td><img src="docs/screenshots/ink-select.png" alt="A formula lassoed, with the Copy, Cut, Duplicate, Paste and Delete menu open" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Six colours, three widths, and plain, lined, grid or dotted paper</sub></td>
