@@ -82,6 +82,19 @@ async function writeAppxAssets(win) {
   }
 }
 
+// The logos Partner Center asks for with the Store listing (docs/store/logos):
+// square, clear, the tree filling most of it.
+const STORE_LOGOS = [300, 150, 71]
+
+async function writeStoreLogos(win) {
+  const dir = path.join(root, 'docs', 'store', 'logos')
+  fs.mkdirSync(dir, { recursive: true })
+  for (const size of STORE_LOGOS) {
+    const png = await renderTile(win, size, size, Math.round(size * 0.9))
+    fs.writeFileSync(path.join(dir, `logo-${size}.png`), png)
+  }
+}
+
 // Windows .ico: a directory of images, each stored as a PNG.
 function ico(pngs) {
   const header = Buffer.alloc(6)
@@ -142,6 +155,7 @@ app.whenReady().then(async () => {
     ])
   )
   await writeAppxAssets(win)
+  await writeStoreLogos(win)
   console.log(
     'Icons written: build/icon.png, icon.ico, icon.icns, resources/icon.png and build/appx/'
   )
