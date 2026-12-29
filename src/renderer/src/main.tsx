@@ -6,6 +6,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
+import { ThemeFilters } from './themes/ThemeFilters'
 
 // Before the first render, so the app never flashes in the wrong theme.
 applyTheme(savedTheme())
@@ -13,6 +14,7 @@ applyPaths(savedPaths())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ThemeFilters />
     <App />
   </StrictMode>
 )

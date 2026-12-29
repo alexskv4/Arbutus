@@ -2,14 +2,15 @@
 // files. Each has two ways of going: 'down' when a focus session ends (time to
 // rest) and 'up' when a break does (back to it).
 
-export type ChimeId = 'bell' | 'knock' | 'windbell' | 'bowl'
+export type ChimeId = 'bell' | 'knock' | 'windbell' | 'bowl' | 'blip'
 export type Direction = 'up' | 'down'
 
 export const CHIMES: { id: ChimeId; name: string }[] = [
   { id: 'bell', name: 'Bell' },
   { id: 'knock', name: 'Wood knock' },
   { id: 'windbell', name: 'Wind bell' },
-  { id: 'bowl', name: 'Singing bowl' }
+  { id: 'bowl', name: 'Singing bowl' },
+  { id: 'blip', name: 'Arcade blip' }
 ]
 
 export const isChime = (id: unknown): id is ChimeId => CHIMES.some((chime) => chime.id === id)
@@ -153,4 +154,19 @@ const bowl: Sound = (audio, out, at, direction) => {
   }
 }
 
-const SOUNDS: Record<ChimeId, Sound> = { bell, knock, windbell, bowl }
+// An arcade blip: a quick run of square-wave notes, softened a little, down the
+// scale to rest (down) and up it, with a high one on the end, to go again (up).
+const blip: Sound = (audio, out, at, direction) => {
+  const notes =
+    direction === 'down' ? [1318.51, 987.77, 659.25] : [659.25, 987.77, 1318.51, 1975.53]
+  const soften = audio.createBiquadFilter()
+  soften.type = 'lowpass'
+  soften.frequency.value = 3200
+  soften.connect(out)
+  notes.forEach((frequency, index) => {
+    const tone = strike(audio, soften, frequency, 0.22, at + index * 0.085, 0.16, 0.003)
+    tone.type = 'square'
+  })
+}
+
+const SOUNDS: Record<ChimeId, Sound> = { bell, knock, windbell, bowl, blip }

@@ -102,11 +102,12 @@ function packBeds(garden: HTMLElement): void {
 const bedItems = (bed: HTMLElement): HTMLElement[] =>
   [...bed.children].filter((child): child is HTMLElement => !child.classList.contains('bed-paths'))
 
-// A bed's paths: its paved strips, the stepping stones along them, and the room
-// round it they reach into.
+// A bed's paths: its paved strips, the stepping stones along them, the line down
+// their middle (an SVG path), and the room round it they reach into.
 interface BedPathsLaid {
   strips: Strip[]
   steps: Step[]
+  lane: string
   pad: Pad
   size: Size
 }
@@ -180,6 +181,7 @@ function layPaths(garden: HTMLElement, view: string): Map<string, BedPathsLaid> 
       laid.set(folder, {
         strips: pathStrips(segments, across),
         steps: pathSteps(segments, across),
+        lane: segments.map(({ x1, y1, x2, y2 }) => `M${x1} ${y1}L${x2} ${y2}`).join(''),
         pad,
         size
       })
@@ -1237,7 +1239,9 @@ function Bed(props: BedProps): React.JSX.Element {
 // reaching out into the room round it (the plot's padding, or the garden's), and
 // never in the way of a click. Every strip is edged, then paved over: the edging is
 // a little bigger, so it only shows round the outside of the paving, never across
-// the joins between strips. Stepping stones on top, if the theme lays them.
+// the joins between strips. Stepping stones on top, if the theme lays them, and a
+// line down the middle, if it draws one (--path-lane). The corners' rounding is the
+// theme's too (--path-radius, --path-edge-radius).
 function BedPaths({ drawn }: { drawn: BedPathsLaid }): React.JSX.Element {
   const width = drawn.size.width + drawn.pad.left + drawn.pad.right
   const height = drawn.size.height + drawn.pad.bottom
@@ -1257,11 +1261,10 @@ function BedPaths({ drawn }: { drawn: BedPathsLaid }): React.JSX.Element {
           y={strip.y - EDGE}
           width={strip.width + EDGE * 2}
           height={strip.height + EDGE * 2}
-          rx={2.5}
         />
       ))}
       {drawn.strips.map((strip, i) => (
-        <rect key={i} className="path-cobbles" {...strip} rx={1.8} />
+        <rect key={i} className="path-cobbles" {...strip} />
       ))}
       <g className="path-steps">
         {drawn.steps.map((step, i) => (
@@ -1282,6 +1285,7 @@ function BedPaths({ drawn }: { drawn: BedPathsLaid }): React.JSX.Element {
           </g>
         ))}
       </g>
+      <path className="path-lane" d={drawn.lane} />
     </svg>
   )
 }

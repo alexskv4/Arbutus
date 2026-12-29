@@ -2,6 +2,7 @@
 // [data-theme='<id>'] (see arborist.css); the default theme is the base tokens.
 import './arborist.css'
 import './sakura.css'
+import './vector.css'
 import type { ChimeId } from '../chimes'
 
 export interface Theme {
@@ -31,6 +32,13 @@ export const THEMES: Theme[] = [
     description:
       'A Japanese garden in blossom: soft pinks, plaster walls, torii and stepping stones.',
     chime: 'windbell'
+  },
+  {
+    id: 'vector',
+    name: 'Vector',
+    description:
+      'An arcade vector display: glowing lines of light on true black. Made for OLED screens.',
+    chime: 'blip'
   }
 ]
 

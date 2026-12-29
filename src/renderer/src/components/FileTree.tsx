@@ -99,7 +99,7 @@ function TreeItem({
           <span
             className={
               node.kind === 'board'
-                ? 'tree-seed board'
+                ? 'tree-seed board-seed'
                 : node.kind === 'ink'
                   ? 'tree-seed ink'
                   : 'tree-seed'

@@ -513,30 +513,38 @@ function FocusSettingsTab({ theme }: { theme: string }): React.JSX.Element {
           onClick={() => change({ sound: !settings.sound })}
         />
       </label>
+      {/* Which chime: a list, so it stays one control however many there are. Picking
+          one plays it, and Play plays it again. */}
       <div className={settings.sound ? 'settings-chimes' : 'settings-chimes disabled'}>
-        <div className="plant-kinds" role="radiogroup" aria-label="Which chime">
-          {[{ id: 'theme' as const, name: 'Theme’s own' }, ...CHIMES].map(({ id, name }) => (
-            <button
-              key={id}
-              role="radio"
-              aria-checked={settings.chime === id}
-              className={settings.chime === id ? 'plant-kind selected' : 'plant-kind'}
-              disabled={!settings.sound}
-              // Chosen, and played to hear it.
-              onClick={() => {
-                change({ chime: id })
-                play(id === 'theme' ? themeChime(theme) : id, 'down')
-              }}
-            >
+        <select
+          className="settings-select"
+          aria-label="Which chime"
+          value={settings.chime}
+          disabled={!settings.sound}
+          onChange={(event) => {
+            const id = event.currentTarget.value as typeof settings.chime
+            change({ chime: id })
+            play(id === 'theme' ? themeChime(theme) : id, 'down')
+          }}
+        >
+          <option value="theme">
+            Theme’s own ({CHIMES.find((chime) => chime.id === themeChime(theme))?.name})
+          </option>
+          {CHIMES.map(({ id, name }) => (
+            <option key={id} value={id}>
               {name}
-            </button>
+            </option>
           ))}
-        </div>
-        <p className="settings-hint">
-          Tap one to hear it.
-          {settings.chime === 'theme' &&
-            ` This theme’s is the ${CHIMES.find((chime) => chime.id === themeChime(theme))?.name.toLowerCase()}.`}
-        </p>
+        </select>
+        <button
+          className="settings-chime-play"
+          disabled={!settings.sound}
+          onClick={() =>
+            play(settings.chime === 'theme' ? themeChime(theme) : settings.chime, 'down')
+          }
+        >
+          Play
+        </button>
       </div>
       <label className={settings.sound ? 'settings-switch-row' : 'settings-switch-row disabled'}>
         <span>

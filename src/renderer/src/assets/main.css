@@ -49,6 +49,15 @@
   --path-steps: none;
   --path-step: transparent;
   --path-step-light: transparent;
+  /* How round the paving's and edging's corners are, a line down the middle of
+     every path (its colour, width and dashes), and a filter over all the paths,
+     such as a glow. */
+  --path-radius: 1.8px;
+  --path-edge-radius: 2.5px;
+  --path-lane: transparent;
+  --path-lane-width: 1px;
+  --path-lane-dash: none;
+  --path-glow: none;
 
   --seed-size: 10px;
   --seed-gap: 12px;
@@ -317,6 +326,41 @@
   --zoom-duration: 500ms;
   --crossfade-duration: 250ms;
   --zoom-easing: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Light, for themes that glow (Vector): the app's typeface and the glow round
+     its text, round plots' outlines, a selected card and the nav bar's icons, and
+     what's drawn over pictures made of filled shapes (the greenhouse's plants, the
+     focus timer's tomatoes, the logo) and over handwriting. A filter can name one
+     of ThemeFilters' SVG filters, like url(#vector-outline). */
+  --base-font:
+    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell,
+    'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+  --ui-font: var(--base-font);
+  /* Board cards keep the same typeface whatever the theme: they're a fixed size,
+     so a wider face would make text that fitted overflow. */
+  --card-font: var(--base-font);
+  --text-glow: none;
+  --plot-glow: none;
+  --greenhouse-plot-glow: var(--plot-glow);
+  --plot-label-transform: none;
+  --card-selected-glow: none;
+  --icon-glow: none;
+  --graphic-filter: none;
+  --ink-glow: none;
+}
+
+.theme-preview {
+  font-family: var(--ui-font);
+  text-shadow: var(--text-glow);
+}
+
+/* ThemeFilters' SVG: there for its filters, never seen. (Not display: none, which
+   would switch the filters off.) */
+.theme-filters {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 /* Thin, rounded scrollbars in theme colours, with no arrow buttons. */
@@ -370,6 +414,7 @@ button {
   width: 88px;
   height: 88px;
   margin-bottom: 4px;
+  filter: var(--graphic-filter);
 }
 
 .welcome-title {
@@ -623,7 +668,8 @@ button {
   --seed-image: var(--ink-seed-image-3, var(--seed-image-3));
 }
 
-.tree-seed.board {
+/* Not ".board": that's the board editor's canvas, and its styles would leak in. */
+.tree-seed.board-seed {
   --seed-image: var(--board-seed-image);
   --seed-fill: var(--board-seed-fill);
   border-radius: var(--board-seed-radius);
@@ -988,6 +1034,7 @@ html.crossfading::view-transition-new(root) {
 .plot {
   --frame: var(--plot-border-width);
   --frame-color: var(--plot-border);
+  --frame-glow: var(--plot-glow);
   --frame-image: var(--plot-border-image);
   --soil: var(--plot-background);
   --gate-image: var(--plot-gate-image);
@@ -1009,10 +1056,12 @@ html.crossfading::view-transition-new(root) {
   border-image: var(--frame-image);
   border-radius: var(--plot-radius);
   background: var(--soil);
+  box-shadow: var(--frame-glow);
   pointer-events: none;
   transition:
     background var(--hover-duration),
-    border-color var(--hover-duration);
+    border-color var(--hover-duration),
+    box-shadow var(--hover-duration);
 }
 
 /* Light up only the innermost plot under the pointer, not every plot around it. */
@@ -1258,22 +1307,30 @@ html.retiling::view-transition-new(root) {
 
 /* Which chime, under the Chime switch. */
 .settings-chimes {
-  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
 }
 
-.settings-chimes .plant-kinds {
-  flex-wrap: wrap;
+.settings-chimes .settings-select {
+  flex: 1;
+  min-width: 0;
 }
 
-.settings-chimes .plant-kind {
-  flex: 1 0 auto;
-  min-height: 36px;
-  padding: 0 14px;
-  white-space: nowrap;
+.settings-chime-play {
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  color: var(--nav-text-current);
 }
 
-.settings-chimes .settings-hint {
-  margin: 6px 0 12px;
+.settings-chime-play:hover:not(:disabled) {
+  background: var(--color-background-mute);
+}
+
+.settings-chime-play:disabled {
+  cursor: default;
 }
 
 .settings-switch-row.disabled .settings-switch {
@@ -1490,6 +1547,7 @@ html.retiling::view-transition-new(root) {
   font-size: var(--plot-label-size);
   color: var(--plot-label);
   letter-spacing: 0.04em;
+  text-transform: var(--plot-label-transform);
 }
 
 /* Renaming a plot: its name becomes a text box in the same place. */
@@ -1696,14 +1754,24 @@ html.retiling::view-transition-new(root) {
   z-index: -1;
   overflow: visible;
   pointer-events: none;
+  filter: var(--path-glow);
 }
 
 .path-edge {
   fill: var(--path-edge);
+  rx: var(--path-edge-radius);
 }
 
 .path-cobbles {
   fill: var(--path-paving);
+  rx: var(--path-radius);
+}
+
+.path-lane {
+  fill: none;
+  stroke: var(--path-lane);
+  stroke-width: var(--path-lane-width);
+  stroke-dasharray: var(--path-lane-dash);
 }
 
 /* The paving tile (paths.ts), defined once and drawn only through the paths. */
@@ -2097,6 +2165,10 @@ html.retiling::view-transition-new(root) {
   fill: var(--ink-paper);
 }
 
+.ink-sheet {
+  filter: var(--ink-glow);
+}
+
 .ink-page .rules {
   fill: none;
   stroke: var(--ink-rule);
@@ -2408,6 +2480,7 @@ html.retiling::view-transition-new(root) {
   height: 100%;
   overflow: hidden;
   cursor: text;
+  --editor-font: var(--card-font);
   font-size: var(--card-font-size);
 }
 
@@ -2481,6 +2554,7 @@ html.retiling::view-transition-new(root) {
 .card.selected {
   outline: 2px solid var(--card-selected);
   outline-offset: 2px;
+  box-shadow: var(--card-selected-glow);
 }
 
 /* The group cards being dragged will go into. */
@@ -2516,6 +2590,7 @@ html.retiling::view-transition-new(root) {
   padding: var(--card-padding-y) var(--card-padding-x);
   overflow-y: auto;
   color: var(--card-text);
+  font-family: var(--card-font);
   font-size: var(--card-font-size);
   line-height: var(--card-line-height);
   overflow-wrap: anywhere;
@@ -3016,6 +3091,7 @@ html.retiling::view-transition-new(root) {
   stroke-width: 1.3;
   stroke-linecap: round;
   stroke-linejoin: round;
+  filter: var(--icon-glow);
 }
 
 /* The focus timer (FocusTimer.tsx): a tomato in the nav bar, and its panel. */
@@ -3078,6 +3154,10 @@ html.retiling::view-transition-new(root) {
 
 .break .focus-ring-fill {
   stroke: var(--focus-ring-break);
+}
+
+.tomato {
+  filter: var(--graphic-filter);
 }
 
 .tomato .fruit {
@@ -3609,6 +3689,7 @@ html.retiling::view-transition-new(root) {
 .plot.greenhouse-plot {
   --frame: var(--greenhouse-plot-border-width);
   --frame-color: var(--greenhouse-plot-border);
+  --frame-glow: var(--greenhouse-plot-glow);
   --frame-image: none;
   --soil:
     linear-gradient(var(--greenhouse-plot-panes) 1px, transparent 1px) 0 0 / 22px 22px,
@@ -4120,6 +4201,7 @@ html.retiling::view-transition-new(root) {
   height: 100%;
   /* A wilted plant's hanging head can reach past its box. */
   overflow: visible;
+  filter: var(--graphic-filter);
 }
 
 /* Just watered: the plant perks up. */
@@ -4256,7 +4338,9 @@ html.retiling::view-transition-new(root) {
   color: var(--ev-c-text-2);
 }
 
-.schedule-select {
+/* A drop-down list (a task's repeat, Settings' chime). */
+.schedule-select,
+.settings-select {
   min-height: 38px;
   min-width: 240px;
   padding: 6px 10px;
@@ -4269,7 +4353,8 @@ html.retiling::view-transition-new(root) {
   outline: none;
 }
 
-.schedule-select:focus {
+.schedule-select:focus,
+.settings-select:focus {
   border-color: var(--plot-border-hover);
 }
 
@@ -4510,6 +4595,7 @@ html.retiling::view-transition-new(root) {
   width: 100%;
   height: auto;
   overflow: visible;
+  filter: var(--graphic-filter);
 }
 
 .tracker-trellis line {
@@ -4839,7 +4925,6 @@ html.retiling::view-transition-new(root) {
   color: var(--ev-c-text-3);
 }
 
-
 /* The welcome guide (WelcomeGuide.tsx): a card at a time, a picture over a few
    words, shown on first launch. Swipe, arrow keys or Next to go through it. */
 .guide-backdrop {
@@ -4944,7 +5029,9 @@ html.retiling::view-transition-new(root) {
   height: 8px;
   border-radius: 50%;
   background: var(--ev-c-gray-2);
-  transition: background var(--hover-duration), transform var(--hover-duration);
+  transition:
+    background var(--hover-duration),
+    transform var(--hover-duration);
 }
 
 .guide-dot.current::before {
@@ -5076,6 +5163,7 @@ html.retiling::view-transition-new(root) {
 .about-logo {
   width: 64px;
   height: 64px;
+  filter: var(--graphic-filter);
 }
 
 .about-head .settings-hint {
