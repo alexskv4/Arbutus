@@ -1,7 +1,8 @@
 // The nav bar's icons: thin lines on a 16×16 grid, all drawn alike (.nav-icon in
 // main.css), so they sit together and take the theme's colours.
 const PATHS = {
-  menu: 'M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5',
+  // A window with a panel down its left side: the sidebar.
+  sidebar: 'M2.5 3.5H13.5V12.5H2.5ZM6.5 3.5V12.5',
   back: 'M10 3.5L5.5 8L10 12.5',
   forward: 'M6 3.5L10.5 8L6 12.5',
   up: 'M8 13V3.5M4 7.5L8 3.5L12 7.5',

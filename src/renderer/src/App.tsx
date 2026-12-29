@@ -385,14 +385,6 @@ function App(): React.JSX.Element {
               <NavIcon name="garden" />
               <span>{root.split(/[\\/]/).pop()}</span>
             </button>
-            <button
-              className="garden-switch nav-button"
-              onClick={openGarden}
-              title="Switch to another notes folder"
-              aria-label="Switch to another notes folder"
-            >
-              <NavIcon name="switch" />
-            </button>
           </div>
           <nav className="tree-root" aria-label="Garden">
             <FileTree
@@ -402,6 +394,14 @@ function App(): React.JSX.Element {
               onSelect={selectNote}
             />
           </nav>
+          {/* Down here, with words, well away from the sidebar button at the top:
+              it's rarely wanted, and easy to hit by mistake up there. */}
+          <div className="garden-footer">
+            <button className="garden-switch" onClick={openGarden}>
+              <NavIcon name="switch" />
+              <span>Open another notes folder</span>
+            </button>
+          </div>
         </div>
       </aside>
       <main className="content">

@@ -53,7 +53,7 @@ function NavBar({
         title={sidebarOpen ? 'Hide sidebar (Ctrl+B)' : 'Show sidebar (Ctrl+B)'}
         aria-pressed={sidebarOpen}
       >
-        <NavIcon name="menu" />
+        <NavIcon name="sidebar" />
       </button>
       <button className="nav-button" onClick={onBack} disabled={!onBack} title="Back (Alt+←)">
         <NavIcon name="back" />

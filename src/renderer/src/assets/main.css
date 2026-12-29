@@ -548,10 +548,40 @@ button {
   color: var(--sidebar-accent);
 }
 
+/* The bottom of the sidebar: open another notes folder. Labelled, and tall
+   enough for a finger. */
+.garden-footer {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border-top: 1px solid var(--sidebar-border);
+}
+
 .garden-switch {
-  display: grid;
-  place-items: center;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: var(--panel-radius);
+  color: var(--sidebar-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.garden-switch span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.garden-switch .nav-icon {
+  flex-shrink: 0;
+}
+
+.garden-switch:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text-current);
 }
 
 .garden-name:hover {
