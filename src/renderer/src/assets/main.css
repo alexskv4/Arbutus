@@ -135,6 +135,13 @@
   --panel-radius: 6px;
   --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   --input-background: var(--ev-c-black);
+  /* Tooltips (Tooltips.tsx): like a panel, unless a theme says otherwise. */
+  --tooltip-background: var(--panel-background);
+  --tooltip-border: var(--panel-border);
+  --tooltip-text: var(--ev-c-text-1);
+  --tooltip-radius: 4px;
+  --tooltip-shadow: var(--panel-shadow);
+  --tooltip-font-size: 12px;
   --accent: var(--ev-c-text-1);
   --accent-text: var(--ev-c-black);
   --error-text: #e8a0a0;
@@ -352,6 +359,33 @@
 .theme-preview {
   font-family: var(--ui-font);
   text-shadow: var(--text-glow);
+}
+
+/* A tooltip (Tooltips.tsx), placed by its component: hidden until it's been put
+   in place, so it never flashes in the corner. */
+.tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 5px 9px;
+  border: 1px solid var(--tooltip-border);
+  border-radius: var(--tooltip-radius);
+  background: var(--tooltip-background);
+  box-shadow: var(--tooltip-shadow);
+  color: var(--tooltip-text);
+  font-size: var(--tooltip-font-size);
+  line-height: 1.4;
+  pointer-events: none;
+  visibility: hidden;
+  animation: tooltip-in 120ms ease-out;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* ThemeFilters' SVG: there for its filters, never seen. (Not display: none, which

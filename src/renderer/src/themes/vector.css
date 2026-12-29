@@ -113,6 +113,7 @@
   --panel-radius: 3px;
   --panel-shadow: 0 0 0 1px rgba(46, 242, 255, 0.15), 0 0 22px rgba(46, 242, 255, 0.2);
   --input-background: #000;
+  --tooltip-radius: 2px;
 
   /* Boards: a dot grid like a scope's graticule, cards outlined in cyan. */
   --board-dot: rgba(61, 255, 140, 0.2);
