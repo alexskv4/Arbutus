@@ -184,7 +184,36 @@ export function zoomBetween(from: string, to: string, update: () => void): void 
 
   const play = animator(transition)
   transition.ready.then(() => {
-    if (!outer) return
+    // No plot to move onto: the folder isn't in the garden yet (the calendar's,
+    // say, before its first event). Zoom into the middle instead, as a seed opens,
+    // rather than leaving both views showing at once until the transition ends.
+    if (!outer) {
+      const box = area.getBoundingClientRect()
+      const middle = { x: box.width / 2, y: box.height / 2 }
+      if (zoomingIn) {
+        play('old', [
+          { transform: 'none', opacity: 1 },
+          { transform: scaleAround(middle, PLOTLESS_ZOOM), opacity: 0 }
+        ])
+        play('new', [
+          { transform: scaleAround(middle, OPEN_FROM), opacity: 0 },
+          { opacity: 0, offset: 0.2 },
+          { transform: 'none', opacity: 1 }
+        ])
+      } else {
+        play('old', [
+          { transform: 'none', opacity: 1 },
+          { opacity: 0, offset: 0.6 },
+          { transform: scaleAround(middle, OPEN_FROM), opacity: 0 }
+        ])
+        play('new', [
+          { transform: scaleAround(middle, PLOTLESS_ZOOM), opacity: 0 },
+          { opacity: 1, offset: 0.5 },
+          { transform: 'none', opacity: 1 }
+        ])
+      }
+      return
+    }
     const camera = cameraFor(area.getBoundingClientRect(), outer, inner)
     // Both views move together, lined up. Fading one into the other only changes
     // what isn't shared: the neighbours, and the plot's own outline and label.
@@ -221,6 +250,8 @@ export function zoomBetween(from: string, to: string, update: () => void): void 
 // starts as it opens out of it.
 const SEED_ZOOM = 4
 const OPEN_FROM = 0.6
+// How far the garden grows zooming into a folder that has no plot in it yet.
+const PLOTLESS_ZOOM = 2
 
 interface Point {
   x: number

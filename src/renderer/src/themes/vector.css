@@ -228,6 +228,33 @@
   --greenhouse-plot-background: transparent;
   --greenhouse-plot-panes: rgba(255, 79, 216, 0.14);
 
+  /* The calendar: days ruled in faint green, and events as wireframes of light in
+     their category's neon, glowing, with bars over more than one day drawn as two
+     long lines capped at their ends. */
+  --calendar-1: #ff9f3d;
+  --calendar-2: #ffe84a;
+  --calendar-3: #3dff8c;
+  --calendar-4: #4dffd2;
+  --calendar-5: #2ef2ff;
+  --calendar-6: #9f7bff;
+  --calendar-7: #ff4fd8;
+  --calendar-8: #ff4f5e;
+  --calendar-none: #d6ffe9;
+  --calendar-day-background: transparent;
+  --calendar-day-border: rgba(61, 255, 140, 0.16);
+  --calendar-date-radius: 2px;
+  --calendar-chip-radius: 1px;
+  --calendar-chip-fill: 6%;
+  --calendar-chip-fill-hover: 16%;
+  --calendar-span-fill: 8%;
+  --calendar-span-fill-hover: 18%;
+  --calendar-chip-edge: 1px;
+  --calendar-event-edge: 1px;
+  --calendar-chip-outline: 1px;
+  --calendar-chip-glow: 6px;
+  --calendar-chip-glow-strength: 55%;
+  --calendar-chip-tint: 70%;
+
   /* The sidebar */
   --sidebar-background: #000;
   --sidebar-border: rgba(61, 255, 140, 0.3);

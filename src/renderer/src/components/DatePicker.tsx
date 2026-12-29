@@ -9,6 +9,7 @@ import {
   weekStart,
   type Day
 } from '../greenhouse/dates'
+import { slideMonth } from '../slideMonth'
 
 // Picking a day: a button showing it, which opens a calendar in the theme's colours
 // (the browser's own date input can't be themed). Weeks start on Monday, as
@@ -54,6 +55,15 @@ function DatePicker(props: DatePickerProps): React.JSX.Element {
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+
+  // The keyboard's day moves to `day`; to another month, it slides there.
+  const moveTo = (day: Day): void => {
+    const from = firstOfMonth(focused)
+    const to = firstOfMonth(day)
+    if (from === to) setFocused(day)
+    else slideMonth(grid.current, to > from ? 1 : -1, () => setFocused(day))
+  }
   const now = today()
   const tooLate = (day: Day): boolean => max !== undefined && day > max
 
@@ -119,7 +129,7 @@ function DatePicker(props: DatePickerProps): React.JSX.Element {
       close(true)
     } else if (moves[event.key]) {
       event.preventDefault()
-      setFocused(moves[event.key]())
+      moveTo(moves[event.key]())
     }
   }
 
@@ -157,7 +167,7 @@ function DatePicker(props: DatePickerProps): React.JSX.Element {
               <button
                 type="button"
                 className="date-panel-step"
-                onClick={() => setFocused(addMonths(focused, -1))}
+                onClick={() => moveTo(addMonths(focused, -1))}
                 aria-label="Previous month"
               >
                 <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -170,7 +180,7 @@ function DatePicker(props: DatePickerProps): React.JSX.Element {
               <button
                 type="button"
                 className="date-panel-step"
-                onClick={() => setFocused(addMonths(focused, 1))}
+                onClick={() => moveTo(addMonths(focused, 1))}
                 disabled={max !== undefined && addMonths(shown, 1) > max}
                 aria-label="Next month"
               >
@@ -179,7 +189,7 @@ function DatePicker(props: DatePickerProps): React.JSX.Element {
                 </svg>
               </button>
             </div>
-            <div className="date-grid" role="grid" aria-label={monthTitle(shown)}>
+            <div ref={grid} className="date-grid" role="grid" aria-label={monthTitle(shown)}>
               {weekdays.map((day) => (
                 <span key={day} className="date-weekday" role="columnheader">
                   {asDate(day).toLocaleDateString(undefined, {
@@ -202,6 +212,10 @@ function DatePicker(props: DatePickerProps): React.JSX.Element {
                     tabIndex={day === focused ? 0 : -1}
                     disabled={tooLate(day)}
                     onClick={() => pick(day)}
+                    // Pressed, a day isn't focused first: focusing a day in the next
+                    // month would move the calendar there before the click landed,
+                    // and the click would miss it.
+                    onMouseDown={(event) => event.preventDefault()}
                     onFocus={() => day !== focused && setFocused(day)}
                     aria-label={shortDate(day)}
                     aria-pressed={day === value}

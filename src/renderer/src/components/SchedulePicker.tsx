@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { WEEKDAY_NAMES, weekday, today } from '../greenhouse/dates'
 import { describeSchedule, type Schedule } from '../greenhouse/schedule'
+import Select from './Select'
 
 // Choosing how often a habit or task comes round: what kind of repeat, then the
 // one thing that kind needs (which days, how many times, how many days apart).
@@ -112,18 +113,13 @@ function SchedulePicker({ value, onChange, forTasks }: SchedulePickerProps): Rea
     <div className="schedule-picker">
       <label className="schedule-row" htmlFor={id}>
         <span className="schedule-label">Repeats</span>
-        <select
+        <Select
           id={id}
           className="schedule-select"
           value={repeat}
-          onChange={(event) => onChange(startingPoint(event.target.value as Repeat))}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          options={options}
+          onChange={(next) => onChange(startingPoint(next))}
+        />
       </label>
 
       {value?.kind === 'weekdays' && (

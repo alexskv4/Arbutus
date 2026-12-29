@@ -142,6 +142,36 @@
   --tooltip-radius: 4px;
   --tooltip-shadow: var(--panel-shadow);
   --tooltip-font-size: 12px;
+  /* Calendar categories (calendar/events.ts: categoryColours): each category gets
+     one of these. Mid colours, to read on light themes and dark. */
+  --calendar-1: #e07a5f;
+  --calendar-2: #d9a74a;
+  --calendar-3: #7fb069;
+  --calendar-4: #4fa3a5;
+  --calendar-5: #5b8fd9;
+  --calendar-6: #9b7fd9;
+  --calendar-7: #d96fa8;
+  --calendar-8: #d9534f;
+  --calendar-none: var(--ev-c-text-2);
+  --calendar-today: var(--accent);
+  /* How the calendar draws its days and events (CalendarView.tsx). Events: how much
+     of their colour fills them (and a bar over more than one day), the width of
+     their coloured left edge and of an outline all round, a glow of their colour
+     (its size and strength), and how much their text takes on their colour. */
+  --calendar-day-background: var(--greenhouse-row-background);
+  --calendar-day-border: transparent;
+  --calendar-date-radius: 999px;
+  --calendar-chip-radius: 3px;
+  --calendar-chip-fill: 18%;
+  --calendar-chip-fill-hover: 30%;
+  --calendar-span-fill: 30%;
+  --calendar-span-fill-hover: 42%;
+  --calendar-chip-edge: 3px;
+  --calendar-event-edge: 4px;
+  --calendar-chip-outline: 0px;
+  --calendar-chip-glow: 0px;
+  --calendar-chip-glow-strength: 0%;
+  --calendar-chip-tint: 0%;
   --accent: var(--ev-c-text-1);
   --accent-text: var(--ev-c-black);
   --error-text: #e8a0a0;
@@ -4438,6 +4468,115 @@ html.retiling::view-transition-new(root) {
   border-color: var(--plot-border-hover);
 }
 
+/* Select.tsx: the button showing the choice, and the list it opens. */
+.select-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.select-button:hover:not(:disabled) {
+  border-color: var(--task-border-hover);
+}
+
+.select-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.select-button[aria-expanded='true'] {
+  border-color: var(--plot-border-hover);
+}
+
+.select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
+  transition: transform var(--hover-duration) ease;
+}
+
+.select-button[aria-expanded='true'] .select-chevron {
+  transform: rotate(180deg);
+}
+
+.select-panel {
+  position: fixed;
+  z-index: 70;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--color-text);
+  list-style: none;
+  outline: none;
+  animation: select-in var(--hover-duration) ease-out;
+}
+
+@keyframes select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select-panel {
+    animation: none;
+  }
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px 6px 26px;
+  border-radius: calc(var(--panel-radius) * 0.75);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.select-option.active {
+  background: var(--color-background-mute);
+}
+
+/* The choice: ticked, in the accent colour. */
+.select-option.chosen {
+  position: relative;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.select-option.chosen::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 8px;
+  height: 4px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(-45deg);
+}
+
 .weekday-picker {
   display: flex;
   gap: 6px;
@@ -5289,4 +5428,673 @@ html.retiling::view-transition-new(root) {
   line-height: 1.5;
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* The calendar (CalendarView.tsx): the month, and the day picked beside it. */
+.calendar {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 28px 40px 64px;
+  container-type: inline-size;
+}
+
+/* The month (with arrows either side of its name, and Today), what's on today
+   under it, and adding an event over on the right. */
+.calendar-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.calendar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+}
+
+.calendar-header .greenhouse-summary {
+  margin-top: 4px;
+}
+
+/* In line with the row of arrows. */
+.calendar-header > .greenhouse-header-buttons {
+  margin-top: 4px;
+}
+
+/* The arrows: round, quiet, big enough for a finger. */
+.calendar-step {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--nav-text);
+}
+
+.calendar-step:hover {
+  background: var(--color-background-mute);
+  color: var(--nav-text-current);
+}
+
+.calendar-step svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The month's name: always as wide as the longest, so the arrows either side of
+   it stay where they are from month to month. Pressed, it opens MonthPicker. */
+.calendar-title-holder {
+  position: relative;
+}
+
+.calendar-title-holder h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.calendar-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 2px 12px;
+  border-radius: var(--panel-radius);
+  color: var(--md-heading);
+  font: inherit;
+}
+
+/* Every month's name in one spot, only the one shown visible: as wide as the
+   longest. */
+.calendar-title-text {
+  display: grid;
+}
+
+.calendar-title-text > * {
+  grid-area: 1 / 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.calendar-title-sizer {
+  visibility: hidden;
+}
+
+.calendar-title:hover,
+.calendar-title[aria-expanded='true'] {
+  background: var(--color-background-mute);
+}
+
+.calendar-title .select-chevron {
+  width: 16px;
+  height: 16px;
+}
+
+.calendar-title[aria-expanded='true'] .select-chevron {
+  transform: rotate(180deg);
+}
+
+/* Back to today: stands out once you've gone elsewhere. */
+.calendar-today {
+  min-height: 34px;
+  margin-left: 8px;
+  padding: 4px 14px;
+  border: 1.5px solid var(--panel-border);
+  border-radius: 999px;
+  color: var(--nav-text);
+  font-weight: 600;
+}
+
+.calendar-today.away {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.calendar-today.away:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.calendar-today:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Jumping to a month (MonthPicker.tsx): a year and its months, under the name. */
+.month-picker {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  padding: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-background);
+  box-shadow: var(--panel-shadow);
+  color: var(--color-text);
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: select-in var(--hover-duration) ease-out;
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.month-choice {
+  min-height: 40px;
+  border: 1.5px solid transparent;
+  border-radius: var(--panel-radius);
+  color: var(--color-text);
+}
+
+.month-choice:hover {
+  border-color: var(--task-border-hover);
+}
+
+.month-choice:focus-visible {
+  border-color: var(--plot-border-hover);
+  outline: none;
+}
+
+.month-choice.current {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.month-choice.chosen {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* A finger sliding sideways across the month swipes to another; up and down
+   still scrolls. */
+.calendar-month {
+  touch-action: pan-y;
+}
+
+/* Positioned, for the month sliding away over the next (slideMonth.ts). */
+.calendar-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+@container (min-width: 900px) {
+  .calendar-columns {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+.calendar-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendar-weekday {
+  padding: 0 8px 4px;
+  color: var(--ev-c-text-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A day: its date, and what's on (up to three, then "+ N more"). Tap to pick it,
+   double-click (or Enter) to add something on it. */
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 108px;
+  padding: 6px;
+  border: 1.5px solid var(--calendar-day-border);
+  border-radius: var(--panel-radius);
+  background: var(--calendar-day-background);
+  cursor: pointer;
+  outline: none;
+}
+
+.calendar-day:hover {
+  border-color: var(--panel-border);
+}
+
+.calendar-day.outside {
+  opacity: 0.45;
+}
+
+.calendar-day.selected,
+.calendar-day:focus-visible {
+  border-color: var(--task-border-hover);
+}
+
+.calendar-date {
+  align-self: flex-start;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: var(--calendar-date-radius);
+  color: var(--ev-c-text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.calendar-day.today .calendar-date {
+  background: var(--calendar-today);
+  color: var(--accent-text);
+}
+
+/* An event in a day: its category's colour, its time and name. How it's drawn
+   (filled, or outlined and glowing) is the theme's: --calendar-chip-* tokens. The
+   glow and tint are built here, from the event's own colour, which a theme can't
+   name. */
+.calendar-chip {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 6px;
+  border: var(--calendar-chip-outline) solid var(--category);
+  border-left-width: var(--calendar-chip-edge);
+  border-radius: var(--calendar-chip-radius);
+  background: color-mix(in srgb, var(--category) var(--calendar-chip-fill), transparent);
+  box-shadow: 0 0 var(--calendar-chip-glow)
+    color-mix(in srgb, var(--category) var(--calendar-chip-glow-strength), transparent);
+  color: color-mix(in srgb, var(--category) var(--calendar-chip-tint), var(--color-text));
+  font-size: 12px;
+  text-align: left;
+}
+
+.calendar-chip:hover {
+  background: color-mix(in srgb, var(--category) var(--calendar-chip-fill-hover), transparent);
+}
+
+/* An event over more than one day: a bar across them, its name where it starts
+   and at the start of each week. Each day's piece reaches over the gap to the
+   next day's (padding, border, gap, border, padding), so they join up. */
+.calendar-chip,
+.calendar-chip-gap {
+  flex-shrink: 0;
+  align-items: center;
+  height: 22px;
+}
+
+/* Solid, not see-through, so where two days' pieces meet doesn't show as a seam;
+   only its ends have sides, so the pieces read as one bar. */
+.calendar-chip.span {
+  /* Above the days after it: each day's box is drawn whole, in turn, so the next
+     one's border would otherwise cross the piece reaching into it. */
+  position: relative;
+  z-index: 1;
+  border-right-width: 0;
+  border-left-width: 0;
+  border-radius: 0;
+  /* Its glow, if the theme has one, is drawn inside it along its top and bottom
+     lines, evenly all the way along: a glow round each piece would fade at the
+     piece's ends, and dip wherever two pieces meet. */
+  background-color: color-mix(
+    in srgb,
+    var(--category) var(--calendar-span-fill),
+    var(--color-background)
+  );
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--category) var(--calendar-chip-glow-strength), transparent),
+    transparent var(--calendar-chip-glow),
+    transparent calc(100% - var(--calendar-chip-glow)),
+    color-mix(in srgb, var(--category) var(--calendar-chip-glow-strength), transparent)
+  );
+  box-shadow: none;
+}
+
+.calendar-chip.span:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--category) var(--calendar-span-fill-hover),
+    var(--color-background)
+  );
+}
+
+.calendar-chip.span.starts {
+  border-left-width: var(--calendar-chip-edge);
+  border-radius: var(--calendar-chip-radius) 0 0 var(--calendar-chip-radius);
+}
+
+.calendar-chip.span.ends {
+  border-right-width: var(--calendar-chip-outline);
+  border-top-right-radius: var(--calendar-chip-radius);
+  border-bottom-right-radius: var(--calendar-chip-radius);
+}
+
+.calendar-chip.span.continues {
+  margin-right: calc(-2 * (6px + 1.5px) - 4px);
+}
+
+.calendar-chip-time {
+  flex-shrink: 0;
+  color: var(--ev-c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-more {
+  padding: 0 6px;
+  color: var(--ev-c-text-3);
+  font-size: 12px;
+}
+
+/* The day picked: everything on it, and adding to it. */
+.calendar-agenda h2 {
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--md-heading);
+}
+
+.calendar-nothing {
+  margin-bottom: 12px;
+  color: var(--ev-c-text-3);
+}
+
+.calendar-events {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-event {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: var(--calendar-chip-outline) solid var(--category);
+  border-left-width: var(--calendar-event-edge);
+  border-radius: var(--panel-radius);
+  background: var(--calendar-day-background);
+  box-shadow: 0 0 var(--calendar-chip-glow)
+    color-mix(in srgb, var(--category) var(--calendar-chip-glow-strength), transparent);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.calendar-event:hover {
+  background: color-mix(in srgb, var(--category) 14%, var(--greenhouse-row-background));
+}
+
+.calendar-event-time,
+.calendar-event-detail {
+  color: var(--ev-c-text-2);
+  font-size: 13px;
+}
+
+.calendar-event-title {
+  font-weight: 600;
+}
+
+.calendar-event-notes {
+  overflow: hidden;
+  color: var(--ev-c-text-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-add-here {
+  width: 100%;
+}
+
+/* The event dialog (EventEditor.tsx). */
+.event-times,
+.event-category {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.schedule-select.event-time {
+  min-width: 130px;
+}
+
+.event-category .plant-name {
+  min-height: 38px;
+  min-width: 220px;
+}
+
+.event-category-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+/* Picking a colour (ColourSwatches.tsx): the one it'd have by itself, labelled,
+   then the theme's eight, round. */
+.colour-swatches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.colour-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  color: var(--nav-text);
+  font-size: 13px;
+}
+
+.colour-swatch.auto {
+  padding: 0 12px 0 8px;
+  border-color: var(--panel-border);
+}
+
+.colour-swatch:hover {
+  border-color: var(--task-border-hover);
+}
+
+.colour-swatch.chosen {
+  border-color: var(--accent);
+  color: var(--color-text);
+}
+
+.colour-swatch-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 var(--calendar-chip-glow)
+    color-mix(in srgb, var(--swatch) var(--calendar-chip-glow-strength), transparent);
+}
+
+.colour-swatch.auto .colour-swatch-dot {
+  width: 14px;
+  height: 14px;
+}
+
+/* The categories, each with its colours (CategoriesDialog.tsx). */
+.category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.category-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--panel-radius);
+  background: var(--calendar-day-background);
+  border: 1px solid var(--calendar-day-border);
+}
+
+.category-name {
+  font-weight: 600;
+}
+
+.task-editor-quick .quick-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The calendar in small, in the greenhouse (CalendarWidget.tsx). */
+.calendar-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 14px;
+  border: 1.5px solid transparent;
+  border-radius: var(--panel-radius);
+  background: var(--greenhouse-row-background);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.calendar-widget:hover {
+  border-color: var(--task-border-hover);
+}
+
+.calendar-widget-month {
+  font-weight: 600;
+}
+
+.calendar-widget-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.calendar-widget-day {
+  position: relative;
+  padding: 3px 0 7px;
+  border-radius: 4px;
+  color: var(--ev-c-text-2);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-widget-day.outside {
+  opacity: 0.35;
+}
+
+.calendar-widget-day.today {
+  background: var(--calendar-today);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* What's on that day: a dot in each of its events' colours (up to three). */
+.calendar-widget-dots {
+  position: absolute;
+  bottom: 1px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+.calendar-widget-dots > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--category);
+  box-shadow: 0 0 var(--calendar-chip-glow)
+    color-mix(in srgb, var(--category) var(--calendar-chip-glow-strength), transparent);
+}
+
+/* On today's highlight, ringed so they show against it. */
+.calendar-widget-day.today .calendar-widget-dots > span {
+  outline: 1px solid var(--accent-text);
+}
+
+.calendar-widget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calendar-widget-event {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--category);
+  font-size: 13px;
+}
+
+.calendar-widget-when {
+  flex-shrink: 0;
+  color: var(--ev-c-text-2);
+}
+
+.calendar-widget-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-widget-heading {
+  margin-top: 4px;
+  color: var(--ev-c-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.calendar-widget-quiet {
+  color: var(--ev-c-text-3);
+  font-size: 13px;
 }

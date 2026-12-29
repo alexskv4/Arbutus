@@ -5,6 +5,8 @@ import FileTree from './components/FileTree'
 import NavIcon from './components/NavIcon'
 import GardenView from './components/GardenView'
 import GreenhouseView from './components/GreenhouseView'
+import CalendarView from './components/CalendarView'
+import { CALENDAR } from './calendar/events'
 import { GREENHOUSE } from './greenhouse/habits'
 import NavBar from './components/NavBar'
 import NoteEditor from './components/NoteEditor'
@@ -266,18 +268,20 @@ function App(): React.JSX.Element {
     }
   }
 
-  // Out of the greenhouse, as its button does: back to wherever you came from.
+  // Out of the greenhouse or the calendar, as their buttons do: back to wherever you
+  // came from.
   const inGreenhouse = !note && folder === GREENHOUSE
+  const inCalendar = !note && folder === CALENDAR
   const leaveGreenhouse = (): void => {
     if (history.at > 0) travel(-1)
     else goToFolder('')
   }
 
   // Up a level, as the ↑ button: from a tree or board to its plot, from a plot to
-  // the one around it. Nothing at the top of the garden. From the greenhouse, back
-  // to where you came from, like its button.
+  // the one around it. Nothing at the top of the garden. From the greenhouse or the
+  // calendar, back to where you came from, like their buttons.
   const goUp = (): void => {
-    if (inGreenhouse) return leaveGreenhouse()
+    if (inGreenhouse || inCalendar) return leaveGreenhouse()
     const path = note?.path ?? folder
     if (path) goToFolder(path.split('/').slice(0, -1).join('/'))
   }
@@ -418,10 +422,12 @@ function App(): React.JSX.Element {
           onNavigate={goToFolder}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={toggleSidebar}
-          // The greenhouse plants habits its own way.
-          onPlant={note || folder === GREENHOUSE ? undefined : plant}
+          // The greenhouse plants habits its own way, and the calendar events.
+          onPlant={note || inGreenhouse || inCalendar ? undefined : plant}
           inGreenhouse={inGreenhouse}
           onGreenhouse={() => (inGreenhouse ? leaveGreenhouse() : goToFolder(GREENHOUSE))}
+          inCalendar={inCalendar}
+          onCalendar={() => (inCalendar ? leaveGreenhouse() : goToFolder(CALENDAR))}
           onOpenSettings={(tab = 'themes') => setSettingsOpen(tab)}
           onOpenNote={selectNote}
           onHelp={showWelcome}
@@ -447,6 +453,13 @@ function App(): React.JSX.Element {
             />
           ) : folder === GREENHOUSE ? (
             <GreenhouseView
+              tree={tree}
+              onOpen={selectNote}
+              onPlanted={async () => setTree(await window.api.listTree())}
+              onOpenCalendar={() => goToFolder(CALENDAR)}
+            />
+          ) : folder === CALENDAR ? (
+            <CalendarView
               tree={tree}
               onOpen={selectNote}
               onPlanted={async () => setTree(await window.api.listTree())}

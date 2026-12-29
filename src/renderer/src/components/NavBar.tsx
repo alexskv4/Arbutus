@@ -17,6 +17,9 @@ interface NavBarProps {
   // goes there (or back out again).
   inGreenhouse: boolean
   onGreenhouse: () => void
+  // The calendar, the same way.
+  inCalendar: boolean
+  onCalendar: () => void
   // Opens Settings, at `tab` if given.
   onOpenSettings: (tab?: SettingsTab) => void
   // Opens a note (the focus log, from the focus timer).
@@ -36,6 +39,8 @@ function NavBar({
   onPlant,
   inGreenhouse,
   onGreenhouse,
+  inCalendar,
+  onCalendar,
   onOpenSettings,
   onOpenNote,
   onHelp,
@@ -108,6 +113,14 @@ function NavBar({
           }
         >
           <NavIcon name="greenhouse" />
+        </button>
+        <button
+          className={inCalendar ? 'nav-button active' : 'nav-button'}
+          onClick={onCalendar}
+          aria-pressed={inCalendar}
+          title={inCalendar ? 'Leave the calendar (back to where you were)' : 'Calendar'}
+        >
+          <NavIcon name="calendar" />
         </button>
         <button className="nav-button" onClick={onHelp} title="Help: how Arbutus works (F1)">
           <NavIcon name="help" />

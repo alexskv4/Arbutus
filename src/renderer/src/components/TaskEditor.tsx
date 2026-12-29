@@ -5,6 +5,7 @@ import type { TaskFields } from '../greenhouse/recurring'
 import { describeSchedule, type Schedule } from '../greenhouse/schedule'
 import DatePicker from './DatePicker'
 import SchedulePicker from './SchedulePicker'
+import Select from './Select'
 
 // The task dialog: what needs doing, when it's due, and whether it repeats. It
 // writes the 🔁 and 📅 markers (recurring.ts) so nobody has to type them. Tasks
@@ -126,21 +127,16 @@ function TaskEditor(props: TaskEditorProps): React.JSX.Element {
         )}
 
         {notes && (
-          <label className="schedule-row">
+          <div className="schedule-row">
             <span className="schedule-label">In</span>
-            <select
+            <Select
               className="schedule-select"
               value={note}
-              onChange={(event) => setNote(event.target.value)}
-              aria-label="Which note it goes in"
-            >
-              {notes.map((option) => (
-                <option key={option.path} value={option.path}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={notes.map((option) => ({ value: option.path, label: option.label }))}
+              onChange={setNote}
+              label="Which note it goes in"
+            />
+          </div>
         )}
 
         <p className={due || schedule ? 'schedule-reading' : 'schedule-reading unreadable'}>

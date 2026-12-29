@@ -45,6 +45,8 @@ import {
   withSettings
 } from '../greenhouse/trackers'
 import { themeLeaves, themePlants, type Plant } from '../plants'
+import { useCalendar } from '../calendar/useCalendar'
+import CalendarWidget from './CalendarWidget'
 import HabitPlant from './HabitPlant'
 import SchedulePicker from './SchedulePicker'
 import TaskEditor from './TaskEditor'
@@ -63,6 +65,7 @@ interface GreenhouseViewProps {
   onOpen: (path: string) => void
   // After a habit's planted: the garden's contents have changed.
   onPlanted: () => Promise<void>
+  onOpenCalendar: () => void
 }
 
 const STAGE_NAMES = ['Sprout', 'Seedling', 'Young plant', 'Grown', 'Flowering']
@@ -125,8 +128,14 @@ function taskKeys(tasks: TaskItem[]): { task: TaskItem; key: string }[] {
   })
 }
 
-function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React.JSX.Element {
+function GreenhouseView({
+  tree,
+  onOpen,
+  onPlanted,
+  onOpenCalendar
+}: GreenhouseViewProps): React.JSX.Element {
   const [day, setDay] = useState(todayIs)
+  const calendar = useCalendar(tree)
   // Each habit note's text, by path.
   const [texts, setTexts] = useState<Record<string, string>>({})
   const [found, setFound] = useState<FoundTask[]>([])
@@ -514,49 +523,54 @@ function GreenhouseView({ tree, onOpen, onPlanted }: GreenhouseViewProps): React
           )}
         </div>
 
-        {(today.length > 0 || upcoming.length > 0) && (
-          <div className="greenhouse-tasks" ref={taskLists}>
-            {today.length > 0 && (
-              <section className="greenhouse-section">
-                <h2>To do today</h2>
-                <ul className="greenhouse-list">
-                  {today.map(({ task, key }) => (
-                    <TaskRow
-                      key={key}
-                      flip={key}
-                      task={task}
-                      on={day}
-                      ticking={ticking.has(key)}
-                      onComplete={(ticked) => complete(ticked, key)}
-                      onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
-                      onOpen={onOpen}
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
+        {/* What's on today (the calendar), and what's to do. */}
+        <div className="greenhouse-tasks" ref={taskLists}>
+          <CalendarWidget
+            events={calendar.events}
+            chosen={calendar.chosen}
+            day={day}
+            onOpen={onOpenCalendar}
+          />
+          {today.length > 0 && (
+            <section className="greenhouse-section">
+              <h2>To do today</h2>
+              <ul className="greenhouse-list">
+                {today.map(({ task, key }) => (
+                  <TaskRow
+                    key={key}
+                    flip={key}
+                    task={task}
+                    on={day}
+                    ticking={ticking.has(key)}
+                    onComplete={(ticked) => complete(ticked, key)}
+                    onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
 
-            {upcoming.length > 0 && (
-              <section className="greenhouse-section">
-                <h2>Coming up</h2>
-                <ul className="greenhouse-list">
-                  {upcoming.map(({ task, key }) => (
-                    <TaskRow
-                      key={key}
-                      flip={key}
-                      task={task}
-                      on={day}
-                      ticking={ticking.has(key)}
-                      onComplete={(ticked) => complete(ticked, key)}
-                      onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
-                      onOpen={onOpen}
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
-        )}
+          {upcoming.length > 0 && (
+            <section className="greenhouse-section">
+              <h2>Coming up</h2>
+              <ul className="greenhouse-list">
+                {upcoming.map(({ task, key }) => (
+                  <TaskRow
+                    key={key}
+                    flip={key}
+                    task={task}
+                    on={day}
+                    ticking={ticking.has(key)}
+                    onComplete={(ticked) => complete(ticked, key)}
+                    onEdit={(edited) => setTaskDialog({ kind: 'edit', task: edited })}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       </div>
 
       {habits.length === 0 && trackers.length === 0 && !planting && !startingTracker && (

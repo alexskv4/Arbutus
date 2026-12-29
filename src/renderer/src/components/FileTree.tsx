@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { TreeNode } from '../../../shared/types'
 import { seedName, seedVariant } from '../files'
+import { CALENDAR } from '../calendar/events'
 import { GREENHOUSE } from '../greenhouse/habits'
 import NavIcon from './NavIcon'
 
@@ -59,9 +60,9 @@ function TreeItem({
           <span className={open ? 'tree-chevron open' : 'tree-chevron'}>
             <NavIcon name="chevron" />
           </span>
-          {node.path === GREENHOUSE ? (
+          {node.path === GREENHOUSE || node.path === CALENDAR ? (
             <span className="tree-icon">
-              <NavIcon name="greenhouse" />
+              <NavIcon name={node.path === GREENHOUSE ? 'greenhouse' : 'calendar'} />
             </span>
           ) : (
             <span className="tree-icon">

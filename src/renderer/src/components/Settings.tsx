@@ -10,6 +10,7 @@ import {
 import { addTag, cleanTag, FOCUS_LOG, removeTag, tagStyle, useFocusLog } from '../focusLog'
 import { THEMES, themeChime } from '../themes'
 import { CHIMES, play } from '../chimes'
+import Select from './Select'
 import {
   MAX_PEN_SCALE,
   MIN_PEN_SCALE,
@@ -516,26 +517,23 @@ function FocusSettingsTab({ theme }: { theme: string }): React.JSX.Element {
       {/* Which chime: a list, so it stays one control however many there are. Picking
           one plays it, and Play plays it again. */}
       <div className={settings.sound ? 'settings-chimes' : 'settings-chimes disabled'}>
-        <select
+        <Select
           className="settings-select"
-          aria-label="Which chime"
+          label="Which chime"
           value={settings.chime}
           disabled={!settings.sound}
-          onChange={(event) => {
-            const id = event.currentTarget.value as typeof settings.chime
+          options={[
+            {
+              value: 'theme' as const,
+              label: `Theme’s own (${CHIMES.find((chime) => chime.id === themeChime(theme))?.name})`
+            },
+            ...CHIMES.map(({ id, name }) => ({ value: id, label: name }))
+          ]}
+          onChange={(id) => {
             change({ chime: id })
             play(id === 'theme' ? themeChime(theme) : id, 'down')
           }}
-        >
-          <option value="theme">
-            Theme’s own ({CHIMES.find((chime) => chime.id === themeChime(theme))?.name})
-          </option>
-          {CHIMES.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        />
         <button
           className="settings-chime-play"
           disabled={!settings.sound}
