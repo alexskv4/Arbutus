@@ -17,6 +17,7 @@ import { growth, isBoard, isInk } from './files'
 import { saved } from './useAutosave'
 import { applyPaths, applyTheme, savedPaths, savedTheme } from './themes'
 import { retile } from './retile'
+import { slideSidebar } from './sidebar'
 import { gardenOpened, whenLogCreated } from './focusLog'
 import { crossfade, still, zoomBetween, zoomSeed } from './zoom'
 
@@ -181,7 +182,10 @@ function App(): React.JSX.Element {
     }
   }, [])
 
-  const toggleSidebar = (): void => setSidebarOpen((open) => !open)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const contentRef = useRef<HTMLElement>(null)
+  const toggleSidebar = (): void =>
+    slideSidebar(sidebarRef.current, contentRef.current, () => setSidebarOpen((open) => !open))
 
   const chooseTheme = (id: string): void => {
     applyTheme(id)
@@ -378,7 +382,11 @@ function App(): React.JSX.Element {
   return (
     <div className="layout">
       {/* inert while closed, so Tab can't reach the hidden buttons. */}
-      <aside className={sidebarOpen ? 'sidebar' : 'sidebar closed'} inert={!sidebarOpen}>
+      <aside
+        ref={sidebarRef}
+        className={sidebarOpen ? 'sidebar' : 'sidebar closed'}
+        inert={!sidebarOpen}
+      >
         <div className="sidebar-inner">
           <div className="garden-header">
             <button className="garden-name" onClick={() => goToFolder('')} title={root}>
@@ -404,7 +412,7 @@ function App(): React.JSX.Element {
           </div>
         </div>
       </aside>
-      <main className="content">
+      <main ref={contentRef} className="content">
         <NavBar
           path={note?.path ?? folder}
           onNavigate={goToFolder}

@@ -478,10 +478,16 @@ button {
 }
 
 .layout {
+  position: relative;
   display: flex;
   height: 100vh;
+  /* The page slides partly out of the window as the sidebar moves. Clip, not
+     hidden: hidden would make this a scroller that scrollIntoView could move. */
+  overflow: clip;
 }
 
+/* Opening and closing slide (sidebar.ts): transforms only, so the page beside it
+   isn't laid out again on every frame. */
 .sidebar {
   width: var(--sidebar-width);
   flex-shrink: 0;
@@ -490,12 +496,22 @@ button {
   background: var(--sidebar-background);
   color: var(--sidebar-text);
   user-select: none;
-  transition: width var(--sidebar-duration) var(--zoom-easing);
 }
 
 .sidebar.closed {
   width: 0;
   border-right-width: 0;
+}
+
+/* Closing: out of the layout already, lying over the page's edge as it slides away. */
+.sidebar.closed.leaving {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sidebar-width);
+  border-right-width: 1px;
 }
 
 /* Fixed width, so the tree slides out of view instead of squashing as it closes. */
